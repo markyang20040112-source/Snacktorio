@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useMemo } from 'react';
-import { SandboxConnection } from './sandboxTypes';
+import { SandboxConnection } from '../../core/sandbox/sandboxTypes';
 
 export type NodeGlowMode = 'source' | 'target' | 'neighbor' | null;
 

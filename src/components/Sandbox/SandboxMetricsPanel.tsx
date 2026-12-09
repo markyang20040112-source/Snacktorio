@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Zap, Users, Droplets, Sparkles, ChevronRight, ChevronLeft } from 'lucide-react';
-import { SandboxMetrics } from './sandboxTypes';
+import { SandboxMetrics } from '../../core/sandbox/sandboxTypes';
 
 /** 右側即時物理監控儀表板 (電網、小妖精、流體盈虧、出餐效率) */
 export const SandboxMetricsPanel: React.FC<{ metrics: SandboxMetrics }> = ({ metrics }) => {

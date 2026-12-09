@@ -6,11 +6,13 @@
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { createHash } from 'node:crypto';
+import { runDataLint } from '../../src/core/dataLint';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const BASELINE_FILE = join(import.meta.dirname, 'baseline.json');
 const FP_FILE = join(import.meta.dirname, 'fingerprints.json');
 const UPDATE = process.argv.includes('--update-baseline');
+const ALLOW_GROW = process.argv.includes('--allow-grow');
 const LINE_LIMIT = 800;
 const ENV_FLUIDS = ['水', '油', '虛空'];
 
@@ -50,67 +52,18 @@ const machineNames = new Set(machines.map(m => m.name));
 const interNames = new Set(inter.map(r => r.name));
 const recipeNames = new Set(recipes.map(r => r.name));
 const placeholders = new Set(baseline.placeholders);
-const known = new Set([...itemNames, ...interNames, ...recipeNames, ...placeholders]);
 
-// 中間配方允許同名（替代配方，例：青醬有兩種原料組合），但機台與輸入完全相同即為重複
-const interKey = (r: any) => `${r.name}|${r.machine}|${(r.inputs || []).map((i: any) => `${i.name}*${i.count}`).join(',')}`;
-for (const [label, list, key] of [
-  ['items', items, (o: any) => o.name], ['machines', machines, (o: any) => o.name],
-  ['intermediateRecipes', inter, interKey], ['recipes', recipes, (o: any) => o.name],
-] as const) {
-  const seen = new Set<string>();
-  for (const o of list) {
-    if (seen.has(key(o))) failData(`${label}.json 名稱重複：「${o.name}」`);
-    seen.add(key(o));
-  }
-}
-
-const isEmptyRef = (n: unknown) => n == null || n === '' || n === '無' || n === '-';
-const ref = (name: unknown, where: string, pool: Set<string> = known) => {
-  if (isEmptyRef(name)) return;
-  if (!pool.has(name as string)) failData(`${where} 引用了不存在的名稱「${name}」`);
-};
-
-for (const [label, list] of [['食譜', recipes], ['中間配方', inter]] as const) {
-  for (const r of list) {
-    (r.inputs || []).forEach((i: any) => ref(i.name, `${label}「${r.name}」的輸入`));
-    ref(r.fluidType, `${label}「${r.name}」的液體`);
-    ref(r.machine, `${label}「${r.name}」的機台`, machineNames);
-  }
-}
-for (const r of inter) if (!itemNames.has(r.name)) failData(`中間配方產物「${r.name}」未登錄於 items.json`);
-for (const i of items) ref(i.spoilProduct, `食材「${i.name}」的腐壞產物`);
-for (const p of calc.processes || []) {
-  ref(p.dish, `計算機參數庫 processes 的料理`);
-  ref(p.machine, `計算機參數庫 processes「${p.dish}/${p.processName}」的機台`, machineNames);
-}
-for (const m of calc.materials || []) {
-  ref(m.dish, `計算機參數庫 materials 的料理`);
-  ref(m.material, `計算機參數庫 materials「${m.dish}」的材料`);
-}
-// iconAliases：工序名稱去掉動作詞後用來找圖示的別名（例：「水煮通心粉」→「通心粉」），經使用者確認保留
-const iconPool = new Set([...itemNames, ...interNames, ...machineNames, ...placeholders, ...(baseline.iconAliases || [])]);
-for (const k of Object.keys(icons)) {
-  if (recipeNames.has(k) && !itemNames.has(k)) failData(`itemIcons.json 收錄了終端料理「${k}」（圖片簡化原則禁止）`);
-  else ref(k, 'itemIcons.json 的鍵', iconPool);
-}
-
-// 疑似錯字的名稱：(1) 只差一個字；(2) 把同音 / 形近字視為同一字後完全相同（例：致命沙沙醬 / 致命莎莎醬、刺波羅樹 / 刺菠蘿樹）
-const CONFUSABLE: Record<string, string> = {
-  莎: '沙', 菠: '波', 蘿: '羅', 糰: '團', 荳: '豆', 污: '汙', 面: '麵', 薑: '姜', 臺: '台', 裏: '裡', 着: '著', 乾: '干',
-};
-const norm = (s: string) => [...s].map(c => CONFUSABLE[c] || c).join('');
-const allNames = [...new Set([...itemNames, ...interNames, ...recipeNames, ...machineNames])].sort();
-const similarPairs: string[] = [];
-for (let i = 0; i < allNames.length; i++) for (let j = i + 1; j < allNames.length; j++) {
-  const a = allNames[i], b = allNames[j];
-  if (a.length !== b.length) continue;
-  if (norm(a) === norm(b)) { similarPairs.push(`${a} ↔ ${b}`); continue; }
-  if (a.length < 3) continue;
-  let d = 0;
-  for (let k = 0; k < a.length && d < 2; k++) if (a[k] !== b[k]) d++;
-  if (d === 1) similarPairs.push(`${a} ↔ ${b}`);
-}
+const { issues, similarPairs, allNames } = runDataLint({
+  items,
+  machines,
+  intermediate: inter,
+  recipes,
+  calculatorDb: calc,
+  itemIcons: icons,
+  placeholders: baseline.placeholders,
+  iconAliases: baseline.iconAliases || [],
+});
+for (const msg of issues) failData(msg);
 const reviewed = new Set(baseline.reviewedSimilarNames);
 // 本機（AI 提交前）視為錯誤；CI（可能是使用者從網頁工作台同步的資料）只警告，不阻擋部署
 const IN_CI = process.env.CI === 'true';
@@ -199,9 +152,14 @@ console.error = origError; console.warn = origWarn;
 
 const oldFp = readJson<{ dataHash?: string; solver?: Record<string, string>; sandbox?: Record<string, string> }>(FP_FILE, {});
 if (oldFp.dataHash && oldFp.dataHash !== dataHash) {
-  // 資料檔本身變了（使用者在網頁工作台編輯並同步 / 登錄新食譜）：計算結果本來就會變，屬刻意變更，不阻擋部署
-  warnings.push('src/data 已在基準建立後被修改（例如網頁工作台同步），本次略過回歸指紋比對。' +
-    '請在「不修改程式」的狀態下執行 npm run baseline，commit 訊息寫「BASELINE: 同步資料更新」，再進行程式修改');
+  if (!IN_CI && !UPDATE) {
+    fail('[回歸] src/data 已在基準建立後被修改，本機禁止略過回歸指紋比對！' +
+      '請先在「不修改程式」狀態下執行 npm run baseline 並單獨提交「BASELINE: 同步資料更新」，再進行程式修改。');
+  } else {
+    // CI 端容許使用者從網頁工作台純同步資料
+    warnings.push('src/data 已在基準建立後被修改（例如網頁工作台同步），本次略過回歸指紋比對。' +
+      '請在「不修改程式」的狀態下執行 npm run baseline，commit 訊息寫「BASELINE: 同步資料更新」，再進行程式修改');
+  }
 } else for (const group of ['solver', 'sandbox'] as const) {
   const a = oldFp[group] || {}, b = fingerprints[group];
   const changed = Object.keys(b).filter(k => k in a && a[k] !== b[k]);
@@ -226,6 +184,32 @@ const warnText = warnings.length
   : '';
 
 if (UPDATE) {
+  if (!ALLOW_GROW) {
+    // 棘輪防擴張：lineCounts 只降不升；hardcodedNames 全專案總出現次數只減不增
+    const oldTotals = new Map<string, number>();
+    for (const list of Object.values(baseline.hardcodedNames || {})) {
+      for (const n of list) oldTotals.set(n, (oldTotals.get(n) || 0) + 1);
+    }
+    const newTotals = new Map<string, number>();
+    for (const list of Object.values(hardcoded)) {
+      for (const n of list) newTotals.set(n, (newTotals.get(n) || 0) + 1);
+    }
+    for (const [name, cnt] of newTotals) {
+      const prev = oldTotals.get(name) || 0;
+      if (cnt > prev) {
+        fail(`[基準棘輪] 硬編碼物品名稱「${name}」總次數從 ${prev} 增至 ${cnt}；如需刻意擴張請另加 --allow-grow`);
+      }
+    }
+  }
+  const blocking = errors.filter(e => {
+    if (e.startsWith('[閘門]') || e.includes('localeCompare')) return true;
+    if (!ALLOW_GROW && (e.startsWith('[基準棘輪]') || e.includes('超過上限'))) return true;
+    return false;
+  });
+  if (blocking.length) {
+    console.log(`✘ 基準更新遭阻擋（${blocking.length} 項）：\n\n- ${blocking.join('\n- ')}\n`);
+    process.exit(1);
+  }
   const next: Baseline = {
     placeholders: baseline.placeholders,
     iconAliases: baseline.iconAliases || [],

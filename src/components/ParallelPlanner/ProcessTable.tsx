@@ -1,6 +1,6 @@
 import React from 'react';
-import { ConsolidatedPlan } from '../../services/parallelPlanner';
-import { PlannedDish } from '../../services/parallelPlanner';
+import { ConsolidatedPlan } from '../../core/parallelPlanner';
+import { PlannedDish } from '../../core/parallelPlanner';
 import { getMachineBadgeClass, chunkTargets } from '../../utils/machineBadge';
 import { ItemIcon } from '../Common/ItemIcon';
 import { ShieldCheck, Zap, Sprout, Sparkles } from 'lucide-react';

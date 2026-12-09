@@ -1,11 +1,11 @@
 // 回歸案例產生器（solver 1008 案例 + 沙盒 378 案例），供 snapshot CLI 與 npm run check 指紋比對共用。
-import { calculateSingleDish } from '../../src/services/solver';
-import { runParallelPlan } from '../../src/services/parallelPlanner';
-import { buildDishBlueprint } from '../../src/services/dishBlueprintGenerator';
-import { simulateSandboxPhysics } from '../../src/components/Sandbox/sandboxPhysics';
+import { calculateSingleDish } from '../../src/core/solver';
+import { runParallelPlan } from '../../src/core/parallelPlanner';
+import { buildDishBlueprint } from '../../src/core/sandbox/dishBlueprintGenerator';
+import { simulateSandboxPhysics } from '../../src/core/sandbox/sandboxPhysics';
 import { dataService } from '../../src/services/dataService';
 import type { FeederStrategy } from '../../src/types';
-import type { SandboxNodeData, SandboxConnection } from '../../src/components/Sandbox/sandboxTypes';
+import type { SandboxNodeData, SandboxConnection } from '../../src/core/sandbox/sandboxTypes';
 
 /** 全部食譜 × 發電模式 × 底料策略 × 速率，以及單道/兩道/三道並聯組合 */
 export function buildSolverCases(): Record<string, unknown> {

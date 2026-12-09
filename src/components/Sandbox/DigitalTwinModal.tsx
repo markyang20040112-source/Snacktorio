@@ -7,10 +7,10 @@ import {
   runDigitalTwinVerification, 
   runBlueprintAudit,
   DigitalTwinReport
-} from '../../services/digitalTwinAudit';
+} from '../../core/sandbox/digitalTwinAudit';
 import { dataService } from '../../services/dataService';
 import { Recipe } from '../../types';
-import { SandboxBlueprint } from './sandboxTypes';
+import { SandboxBlueprint } from '../../core/sandbox/sandboxTypes';
 
 interface DigitalTwinModalProps {
   isOpen: boolean;

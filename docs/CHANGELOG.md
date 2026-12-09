@@ -3,6 +3,18 @@
 > 本檔案收錄自 `PROJECT_STATUS.md` 移出之完整歷史決策紀錄（原文逐字保留，未做任何改寫）。
 > 最新條目置於最上方；新的詳細紀錄請追加於「最新紀錄」區塊頂端，`PROJECT_STATUS.md` 僅保留精簡摘要。
 
+* **2026-12-08｜專案整改 Phase 0 + Phase 1：兩層精實 `.md` AI 地圖、品質閘門棘輪與單元測試、四層模組化拆檔（1,386 組指紋零變更）**：
+  - **廢檔徹底清理**：清除退役試算表手冊 `docs/02_spreadsheet_architecture_and_formulas.md`、已完工交接檔 `docs/HANDOFF_D_GROUP.md`、過時 Python 腳本 `scripts/github_push.py`、2 張重複背景圖（`snacktorio_bg.jpg`、`snacktorio_screenshot1.jpg`）、14 張未引用舊圖示，以及本機 `scratch/`、`.venv/`、`__pycache__/`。
+  - **四層單向依賴重構 (`data ➔ core ➔ services ➔ components`)**：建立純 TS、零 React 依賴的 `src/core/` 領域層，徹底解除過往 `services` 反向引用 `components/Sandbox/` 的依賴倒置。
+    1. `src/core/catalog.ts` 整併 `itemTraits` 與 `machineSpec`（`machines` 改為必填參數），新增資料驅動 `findRemedyRecipe`。
+    2. 原 1,375 行 `solver.ts` 拆為 `src/core/solver/` 下職責單一之 9 個模組（`index`、`processIdentity`、`recipeTree`、`capacity`、`topology`、`fluidBom`、`biochemicalRules`、`byproductMatching`、`plantInfrastructure`），並移動 `parallelPlanner.ts` 至 `src/core/`。
+    3. 將沙盒 10 個無 React 依賴引擎與藍圖生成器集中至 `src/core/sandbox/`。
+    4. `SandboxSimulator.tsx`（1,329 ➔ 677 行）拆出 `sandboxNodeFactory.ts`、`sandboxConnectionRules.ts`、`useSandboxClipboard.ts`、`useSandboxViewport.ts`。
+    5. `IntermediateManager.tsx`（944 ➔ 547 行）拆出資料驅動 `machineFormConfig.ts`（消除 180 行硬編碼表與 7 個硬編碼流體名）、`EntityModal.tsx`、`InputRowsEditor.tsx`；擴充 `SearchableSelect.tsx` 並整併刪除 `RecipeSearchSelect.tsx`。
+  - **品質閘門與基礎設施補強**：抽出 `src/core/dataLint.ts`；新增 `.nvmrc`（Node 22）、`tsconfig.scripts.json`、`tests/invariants.test.ts` 單元測試（納入 `npm run check`）；更新 `deploy.yml` 支援 PR 自動檢查與 `npm ci`；強化 `scripts/check/index.ts` 本機禁止因 `dataHash` 不同跳過回歸比對，並實作 `--allow-grow` 棘輪防擴張。
+  - **兩層 `.md` 地圖更新**：新建 `docs/00_ARCHITECTURE_MAP.md` 與 `docs/02_data_schema_and_pipeline.md`，更新 `AGENTS.md`（任務路由表 + 疑問必問鐵律）、`GEMINI.md`（去除重複流程規則）、`docs/README.md`、`docs/03`、`docs/04` 與 `PROJECT_STATUS.md`。
+  - **驗收**：`src/data/*.json` 零變動，`fingerprints.json` 1,386 組雜湊零變更，`baseline.json` `lineCounts` 清空為 `{}`，`npm run check` 與 `npm run build` 全數通過。
+
 * **2026-10-20｜修復並聯規劃注入機原料扣減、專線工序整併、多對一分流孤島與實裝孤島機台檢驗（使用者測試反饋修復）**：
   - **注入機環境池原料整併與虛空泵動態結算 (`parallelPlanner.ts`)**：全廠環境池恆為 1 台注入機，原料消耗量全廠恆為 1 台 (0.2/s)，修復並聯時多道料理共用注入機（如【惡魔鷹身女妖】+【反胃辣芝士】共用炙烈紅油注入機）導致上游原料機（如採收辣椒）重複生成而懸空未接線；全廠製程虛空需量由實際物質操縱機動態計算，消除幽靈虛空泵。
   - **專線名稱規範化整併 (`parallelPlanner.ts`)**：修正同機台、同基礎工序名（如「攪拌蟑螂奶」與「攪拌蟑螂奶(奶酪專線)」）且流向同一下游設備時，因括號專線標籤不同而未被合併為同一工序之問題。整併後共享計算機需量並統一輸出，徹底消除奶酪專線重複機台孤島。

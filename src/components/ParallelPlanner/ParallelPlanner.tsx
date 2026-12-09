@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Recipe, FeederStrategy } from '../../types';
-import { runParallelPlan, PlannedDish } from '../../services/parallelPlanner';
-import { RecipeSearchSelect } from '../Common/RecipeSearchSelect';
+import { runParallelPlan, PlannedDish } from '../../core/parallelPlanner';
+import { SearchableSelect, SelectOptionGroup } from '../Common/SearchableSelect';
 import { ItemIcon } from '../Common/ItemIcon';
 import { FluidStation } from './FluidStation';
 import { PowerStation } from './PowerStation';
@@ -34,7 +34,33 @@ export const ParallelPlanner: React.FC<ParallelPlannerProps> = ({ recipes }) => 
     setPlannedList(plannedList.map(p => p.id === id ? { ...p, ...updates } : p));
   };
 
-  // 全部運算委派至純運算層 services/parallelPlanner.ts
+  // 依島嶼將食譜分組供 SearchableSelect 使用
+  const recipeGroups = useMemo<SelectOptionGroup[]>(() => {
+    const map = new Map<string, Recipe[]>();
+    recipes.forEach(r => {
+      const isl = r.island || '未知島嶼';
+      if (!map.has(isl)) map.set(isl, []);
+      map.get(isl)!.push(r);
+    });
+    return Array.from(map.entries()).map(([island, list]) => ({
+      label: `🏝️ ${island}`,
+      options: list.map(r => {
+        const solidNames = (r.inputs || []).filter(i => i.name && i.name !== '無').map(i => i.name);
+        const fluidTag = r.fluidType && r.fluidType !== '無' ? [{ text: `💧 ${r.fluidType}`, isFluid: true }] : [];
+        return {
+          value: r.name,
+          label: r.name,
+          keywords: [r.island || '', ...solidNames, r.fluidType || ''].join(' '),
+          tags: [
+            ...solidNames.slice(0, 2).map(name => ({ text: name })),
+            ...fluidTag,
+          ],
+        };
+      }),
+    }));
+  }, [recipes]);
+
+  // 全部運算委派至純運算層 core/parallelPlanner.ts
   const { scorchingDishes, totalScorchingRateMin, effectivePlannedList, combinedBiochemicalWarnings, consolidated } = useMemo(
     () => runParallelPlan(plannedList, powerMode, feederStrategy, recipes),
     [plannedList, powerMode, feederStrategy, recipes]
@@ -159,11 +185,13 @@ export const ParallelPlanner: React.FC<ParallelPlannerProps> = ({ recipes }) => 
               </div>
 
               <div>
-                <RecipeSearchSelect
-                  recipes={recipes}
+                <SearchableSelect
+                  groups={recipeGroups}
                   value={item.dishName}
                   onChange={(dishName) => updateDish(item.id, { dishName })}
+                  placeholder="選擇目標料理..."
                   size="sm"
+                  allowCustom={false}
                 />
               </div>
 

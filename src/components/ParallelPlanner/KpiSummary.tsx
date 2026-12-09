@@ -1,5 +1,5 @@
 import React from 'react';
-import { ConsolidatedPlan } from '../../services/parallelPlanner';
+import { ConsolidatedPlan } from '../../core/parallelPlanner';
 
 /** 表格下方效益總結 KPI 卡片。 */
 export const KpiSummary: React.FC<{ consolidated: ConsolidatedPlan }> = ({ consolidated }) => (

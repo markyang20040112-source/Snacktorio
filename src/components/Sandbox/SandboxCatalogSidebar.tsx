@@ -2,10 +2,10 @@ import React, { useState } from 'react';
 import { Plus, Search, Layers, Flame, Pickaxe, GitFork, Hourglass, Droplets, Zap } from 'lucide-react';
 import { Machine, Item, IntermediateRecipe, Recipe } from '../../types';
 import { ItemIcon } from '../Common/ItemIcon';
-import { rawSourceMachine, perishableItems } from '../../utils/itemTraits';
+import { rawSourceMachine, perishableItems } from '../../core/catalog';
 
 import { SandboxPlannerTab } from './SandboxPlannerTab';
-import { SandboxPlanConfig } from './sandboxTypes';
+import { SandboxPlanConfig } from '../../core/sandbox/sandboxTypes';
 
 export type InfrastructureType = 'generator' | 'pump' | 'environment_pool' | 'splitter' | 'buffer_decay';
 

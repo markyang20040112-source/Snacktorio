@@ -1,7 +1,7 @@
-import { SandboxBlueprint, SandboxNodeData, SandboxConnection, SandboxPlanConfig } from '../components/Sandbox/sandboxTypes';
+import { SandboxBlueprint, SandboxNodeData, SandboxConnection, SandboxPlanConfig } from '../core/sandbox/sandboxTypes';
 import { SyncConfig, Recipe } from '../types';
 import { syncDataToGitHub } from './githubSync';
-import { buildDishBlueprint } from './dishBlueprintGenerator';
+import { buildDishBlueprint } from '../core/sandbox/dishBlueprintGenerator';
 import { getBuiltInBlueprints } from './builtInBlueprints';
 import { dataService } from './dataService';
 

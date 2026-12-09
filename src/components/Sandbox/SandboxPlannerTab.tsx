@@ -1,8 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { Sparkles, Plus, Trash2, Zap, Flame, RefreshCw, Layers, ArrowRight } from 'lucide-react';
 import { Recipe, IntermediateRecipe, Machine, Item } from '../../types';
-import { SandboxPlanConfig } from './sandboxTypes';
-import { isScorchingDish } from '../../services/solver';
+import { SandboxPlanConfig } from '../../core/sandbox/sandboxTypes';
+import { isScorchingDish } from '../../core/solver';
 
 interface SandboxPlannerTabProps {
   recipes: Recipe[];

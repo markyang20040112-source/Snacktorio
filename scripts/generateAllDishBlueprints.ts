@@ -10,9 +10,9 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { buildDishBlueprint } from '../src/services/dishBlueprintGenerator';
+import { buildDishBlueprint } from '../src/core/sandbox/dishBlueprintGenerator';
 import { dataService } from '../src/services/dataService';
-import type { SandboxBlueprint } from '../src/components/Sandbox/sandboxTypes';
+import type { SandboxBlueprint } from '../src/core/sandbox/sandboxTypes';
 
 const outPath = process.argv[2] ? path.resolve(process.argv[2]) : null;
 const recipes = dataService.getRecipes();

@@ -23,21 +23,8 @@
     "硬質奶酪 ↔ 軟質奶酪",
     "蟑螂奶油 ↔ 蟑螂黃油"
   ],
-  "lineCounts": {
-    "src/components/DataManager/IntermediateManager.tsx": 945,
-    "src/components/Sandbox/SandboxSimulator.tsx": 1330,
-    "src/services/solver.ts": 1376
-  },
+  "lineCounts": {},
   "hardcodedNames": {
-    "src/components/DataManager/IntermediateManager.tsx": [
-      "炙烈紅油",
-      "炙烈紅油",
-      "炙烈紅油",
-      "炙烈紅油",
-      "蟑螂奶",
-      "蟑螂奶",
-      "醋"
-    ],
     "src/components/DataManager/ItemManager.tsx": [
       "炙烈紅油",
       "甘酒",
@@ -78,38 +65,36 @@
       "泥沼蟑螂",
       "虛空汙泥"
     ],
-    "src/components/Sandbox/SandboxSimulator.tsx": [
+    "src/components/Sandbox/sandboxNodeFactory.ts": [
       "泥沼蟑螂",
       "煤炭",
       "煤炭",
       "煤炭",
       "煤炭",
       "煤炭",
-      "胃復慘",
-      "胃復慘",
-      "胃復慘",
-      "胃復慘",
-      "胃復慘",
-      "胃復慘",
       "虛空汙泥",
       "虛空汙泥"
     ],
-    "src/components/Sandbox/sandboxPhysics.ts": [
-      "煤炭",
-      "虛空汙泥",
-      "虛空汙泥"
-    ],
-    "src/services/dishBlueprintGenerator.ts": [
-      "泥沼蟑螂",
-      "煤炭",
-      "虛空汙泥"
-    ],
-    "src/services/parallelPlanner.ts": [
+    "src/core/parallelPlanner.ts": [
       "胃復慘",
       "胃復慘",
       "胃復慘"
     ],
-    "src/services/solver.ts": [
+    "src/core/sandbox/dishBlueprintGenerator.ts": [
+      "泥沼蟑螂",
+      "煤炭",
+      "虛空汙泥"
+    ],
+    "src/core/sandbox/sandboxPhysics.ts": [
+      "煤炭",
+      "虛空汙泥",
+      "虛空汙泥"
+    ],
+    "src/core/solver/fluidBom.ts": [
+      "甘酒",
+      "麵包"
+    ],
+    "src/core/solver/processIdentity.ts": [
       "·椒",
       "·椒",
       "中等熟成奶酪",
@@ -124,7 +109,6 @@
       "煮熟的千層麵皮",
       "煮熟的義大利麵",
       "煮熟的通心粉",
-      "甘酒",
       "生千層麵",
       "生薯條",
       "生鷹身女妖肉",
@@ -139,8 +123,6 @@
       "義大利麵團",
       "義大利麵團",
       "義大利麵團",
-      "胃復慘",
-      "胃復慘",
       "臭蛇蛋",
       "芝士碎",
       "芝士碎",
@@ -152,7 +134,6 @@
       "薯條",
       "薯條",
       "薯條",
-      "蛇蛋",
       "蛇蛋",
       "蛇蛋",
       "蛇蛋",
@@ -174,8 +155,6 @@
       "骨粉",
       "鷹身女妖翅膀",
       "鹽",
-      "鹽",
-      "麵包",
       "麵包",
       "麵包",
       "麵包",
@@ -187,6 +166,10 @@
       "麵包麵團",
       "麵包麵團",
       "麵糊"
+    ],
+    "src/core/solver/recipeTree.ts": [
+      "蛇蛋",
+      "鹽"
     ]
   }
 }

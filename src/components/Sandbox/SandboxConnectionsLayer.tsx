@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
-import { SandboxConnection, SandboxNodeData } from './sandboxTypes';
-import { computeOrthogonalPath, createBoundsLookup } from './sandboxRouting';
+import { SandboxConnection, SandboxNodeData } from '../../core/sandbox/sandboxTypes';
+import { computeOrthogonalPath, createBoundsLookup } from '../../core/sandbox/sandboxRouting';
 
 export interface ConnectingSource {
   nodeId: string;

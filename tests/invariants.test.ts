@@ -1,0 +1,194 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { parseFractionOrNumber, gcd, gcdArray, computeIntegerRatio } from '../src/core/math';
+import {
+  sizeAutonomousPump,
+  sizeVoidPump,
+  settlePlantInfrastructure,
+} from '../src/core/solver/plantInfrastructure';
+import {
+  buildFluidNameSet,
+  rawSourceMachine,
+  findRemedyRecipe,
+  isUpstreamAncestor,
+  machineSpec,
+} from '../src/core/catalog';
+import { runDataLint } from '../src/core/dataLint';
+import type { Item, Machine, IntermediateRecipe, Recipe } from '../src/types';
+
+const dataDir = join(import.meta.dirname, '..', 'src', 'data');
+const loadJson = <T>(name: string): T => JSON.parse(readFileSync(join(dataDir, name), 'utf8'));
+
+const items = loadJson<Item[]>('items.json');
+const machines = loadJson<Machine[]>('machines.json');
+const intermediate = loadJson<IntermediateRecipe[]>('intermediateRecipes.json');
+const recipes = loadJson<Recipe[]>('recipes.json');
+const itemIcons = loadJson<Record<string, string>>('itemIcons.json');
+const baseline = JSON.parse(
+  readFileSync(join(import.meta.dirname, '..', 'scripts', 'check', 'baseline.json'), 'utf8')
+) as { placeholders?: string[]; iconAliases?: string[] };
+
+describe('core/math', () => {
+  it('parses fractions with or without leading equals sign', () => {
+    assert.ok(Math.abs(parseFractionOrNumber('=2/11') - 2 / 11) < 1e-12);
+    assert.ok(Math.abs(parseFractionOrNumber('1/3') - 1 / 3) < 1e-12);
+    assert.equal(parseFractionOrNumber(0.25), 0.25);
+    assert.equal(parseFractionOrNumber(''), 0);
+  });
+
+  it('computes gcd and integer ratios accurately for terminating decimals', () => {
+    assert.equal(gcd(12, 18), 6);
+    assert.equal(gcdArray([12, 18, 30]), 6);
+    assert.deepEqual(computeIntegerRatio([0.2, 0.4, 0.6]), [1, 2, 3]);
+    assert.deepEqual(computeIntegerRatio([0.5, 1.0]), [1, 2]);
+  });
+});
+
+describe('core/solver/plantInfrastructure', () => {
+  it('applies autonomous pump overclock thresholds (> 2 with void, > 6 without void)', () => {
+    // 無虛空：3 fl/s <= 6 -> 使用常規泵 (2 台 2 fl/s)
+    const noVoid3 = sizeAutonomousPump(3, false);
+    assert.equal(noVoid3.overclockPumps, 0);
+    assert.equal(noVoid3.regularPumps, 2);
+    assert.equal(noVoid3.sludgeManipulators, 0);
+
+    // 有虛空：3 fl/s > 2 -> 切換為超頻泵 (1 台 8 fl/s + 1 台汙泥操縱機)
+    const withVoid3 = sizeAutonomousPump(3, true);
+    assert.equal(withVoid3.overclockPumps, 1);
+    assert.equal(withVoid3.regularPumps, 0);
+    assert.equal(withVoid3.sludgeManipulators, 1);
+
+    // 無虛空且超過 6 fl/s：7 fl/s > 6 -> 切換為超頻泵
+    const noVoid7 = sizeAutonomousPump(7, false);
+    assert.equal(noVoid7.overclockPumps, 1);
+    assert.equal(noVoid7.regularPumps, 0);
+  });
+
+  it('calculates void pump net capacity (7 fl/s overclock, 2 fl/s regular)', () => {
+    const small = sizeVoidPump(2);
+    assert.equal(small.regularPumps, 1);
+    assert.equal(small.overclockPumps, 0);
+
+    const mid = sizeVoidPump(7);
+    assert.equal(mid.overclockPumps, 1);
+    assert.equal(mid.regularPumps, 0);
+    assert.equal(mid.sludgeManipulators, 1);
+
+    const nine = sizeVoidPump(9);
+    // 9 mod 7 = 2 -> 1 overclock (7 net) + 1 regular (2)
+    assert.equal(nine.overclockPumps, 1);
+    assert.equal(nine.regularPumps, 1);
+    assert.equal(nine.sludgeManipulators, 1);
+  });
+
+  it('maintains 2:1 regular (3.5 FV/s) and 2:1:1 overclock (14 FV/s) power grid invariants', () => {
+    const reg = settlePlantInfrastructure({
+      powerMode: 'regular',
+      waterDemand: 0,
+      oilDemand: 0,
+      processVoid: 0,
+      transformations: [],
+      mainPower: 7,
+    });
+    assert.equal(reg.furnaces, 2);
+    assert.equal(reg.coalMiners, 1);
+    assert.equal(reg.genSludgeManipulators, 0);
+    assert.equal(reg.netPower, 7);
+
+    const oc = settlePlantInfrastructure({
+      powerMode: 'overclock',
+      waterDemand: 0,
+      oilDemand: 0,
+      processVoid: 0,
+      transformations: [],
+      mainPower: 20,
+    });
+    assert.equal(oc.furnaces, 2);
+    assert.equal(oc.coalMiners, 1);
+    assert.equal(oc.genSludgeManipulators, 1);
+    // 2 * 16 - 1 coalMiner - 1 sludgeManip = 30
+    assert.equal(oc.netPower, 30);
+    // totalLoad 應已同步包含所有操縱機與採煤機負載
+    assert.ok(oc.surplusPower >= 0);
+  });
+});
+
+describe('core/catalog', () => {
+  it('derives fluid names from recipes and intermediateRecipes', () => {
+    const fluids = buildFluidNameSet(recipes, intermediate);
+    assert.ok(fluids.has('水'));
+    assert.ok(fluids.has('油'));
+    assert.ok(fluids.has('虛空'));
+    assert.ok(fluids.has('白醬'));
+    assert.ok(!fluids.has('土豆'));
+  });
+
+  it('routes raw source machines strictly from item.source', () => {
+    assert.equal(rawSourceMachine({ source: '物質操縱機' }), '物質操縱機');
+    assert.equal(rawSourceMachine({ source: '採掘機' }), '採掘機');
+    assert.equal(rawSourceMachine({ source: '採掘機直接開採' }), '採掘機');
+    assert.equal(rawSourceMachine({ source: '收割機' }), '收割機');
+    assert.equal(rawSourceMachine(null), '收割機');
+  });
+
+  it('finds remedy recipe from data attributes/notes', () => {
+    const remedy = findRemedyRecipe(recipes);
+    assert.ok(remedy);
+    assert.equal(remedy.name, '胃復慘');
+  });
+
+  it('detects upstream ancestors to prevent byproduct cycles', () => {
+    // 白醬 depends on 蟑螂黃油 -> 蟑螂奶油 -> 蟑螂奶 -> 泥沼蟑螂
+    assert.equal(isUpstreamAncestor('白醬', '泥沼蟑螂', intermediate, items), true);
+    assert.equal(isUpstreamAncestor('土豆', '泥沼蟑螂', intermediate, items), false);
+  });
+
+  it('reads machine power and goblins from machines.json', () => {
+    const chef = machineSpec('自動廚師機', machines);
+    assert.equal(chef.name, '自動廚師機');
+    assert.ok(chef.power > 0);
+    assert.ok(chef.goblins > 0);
+  });
+});
+
+describe('core/dataLint', () => {
+  it('catches missing references, duplicate names, and terminal dish icons', () => {
+    const res = runDataLint({
+      items: [
+        { island: 'test', name: '甲', source: '收割機', isPerishable: false, spoilTime: null, spoilProduct: '不存在物', attributes: '無', notes: '' },
+        { island: 'test', name: '甲', source: '收割機', isPerishable: false, spoilTime: null, spoilProduct: '無', attributes: '無', notes: '' },
+      ],
+      machines: [
+        { category: '加工', name: '機台A', goblins: 1, power: 1, fluidType: '無', fluidRate: 0, baseRate: '0.2', notes: '' },
+      ],
+      intermediate: [],
+      recipes: [
+        { island: 'test', name: '終端菜', machine: '機台A', fluidType: '無', fluidRate: 0, inputs: [{ name: '甲', count: 1 }], cycleTime: 5, outputCount: 1, notes: '' },
+      ],
+      itemIcons: { '終端菜': 'fake.png' },
+    });
+
+    assert.ok(res.issues.some(m => m.includes('重複')));
+    assert.ok(res.issues.some(m => m.includes('不存在物')));
+    assert.ok(res.issues.some(m => m.includes('終端料理')));
+  });
+
+  it('validates actual src/data JSON files cleanly with only known issues', () => {
+    const res = runDataLint({
+      items,
+      machines,
+      intermediate,
+      recipes,
+      itemIcons,
+      placeholders: baseline.placeholders || [],
+      iconAliases: baseline.iconAliases || [],
+    });
+    assert.ok(res.allNames.length >= 180);
+    // 已知唯一問題為 冰塊 -> 糊糊，除此之外應無結構性引用錯誤
+    const unexpected = res.issues.filter(msg => !msg.includes('糊糊'));
+    assert.deepEqual(unexpected, []);
+  });
+});

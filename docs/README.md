@@ -1,67 +1,46 @@
 # Snacktorio 產線規劃與資料庫維護系統知識庫
 
-歡迎查閱《Snacktorio》產線規劃與平衡計算系統文檔庫。本知識庫全面取代早期笨重且不利於版本控制之 Word 文件，採用模組化、語意化且 Git 友善的 Markdown 格式重構，便於跨裝置同步、清晰比對歷史變更 (Git Diff) 與直接於 GitHub 渲染瀏覽。
+歡迎查閱《Snacktorio》產線規劃與平衡計算系統文檔庫。本知識庫採用兩層精實的 Markdown 地圖架構，讓開發者與 AI 代理人能先讀總地圖，再按需查閱對應專冊，確保所有邏輯皆以 `src/data/*.json` 為單一事實來源。
 
 ---
 
 ## 知識庫架構與模組導航
 
-文檔庫將原本分散、重複的 4 份手冊提煉為 3 大專題核心文檔，去除冗餘並統一前後術語：
+```text
+根目錄（第 0 層總地圖）
+├── AGENTS.md                  # AI 唯一行為憲法、疑問必問鐵律與任務路由表
+├── GEMINI.md                  # 專案角色定位與遊戲物理速查
+└── PROJECT_STATUS.md          # 現況摘要、有效規則與近期決策
 
-```
-docs/
-├── README.md                                  # 系統知識庫總覽與核心原則（本文件）
+docs/（第 1 層領域與架構專冊）
+├── README.md                                  # 知識庫總覽（本文件）
+├── 00_ARCHITECTURE_MAP.md                     # 四層程式碼地圖、單向依賴規則與修改路徑
 ├── 01_production_logic_and_physics.md         # 產線物理機制與平衡推導規範
-├── 02_spreadsheet_architecture_and_formulas.md# 試算表架構與動態公式手冊
+├── 02_data_schema_and_pipeline.md             # JSON 資料庫欄位規格、推導規則與資料流
 ├── 03_recipe_ingestion_sop_and_case_studies.md# 食譜登錄 SOP 與實戰範本
-├── 04_production_health_and_diagnostics.md    # 數位雙生閉環檢查與二元健康診斷手冊
+├── 04_production_health_and_diagnostics.md    # 數位雙生檢查、品質閘門與排錯手冊
+├── OVERHAUL_PLAN.md                           # 全專案整改進度追蹤與待玩家核實清單
 └── CHANGELOG.md                               # 開發決策歷史紀錄
 ```
 
 ### 各文件核心職責與查閱時機
 
-| 序號 | 文檔名稱 | 核心內容與職責 | 查閱使用情境 |
-| :--- | :--- | :--- | :--- |
-| **01** | [產線物理機制與平衡推導規範](01_production_logic_and_physics.md) | 定義傳送帶物流、即時連續流體、雙階泵機階梯、虛空閉環、發電熔爐 2:1:1 平衡、食材生化屬性（腐壞、發酵、過敏原隔離）與終端自動廚師機組裝極限。 | 規劃新產線拓撲、推導設備台數、計算水/油/虛空流量、排查管網混流或生化污染時。 |
-| **02** | [試算表架構與動態公式手冊](02_spreadsheet_architecture_and_formulas.md) | 詳解試算表八大分頁結構、純資料庫驅動模型、儀表板標準四區看板（Row 7~13）、動態工序展開區（Row 16+）、動態公式（FILTER/UNIQUE/GCD）與分數化精度鐵律。 | 維護、修改試算表公式、排查前台看板展開異常、調整欄位結構或優化試算表效能時。 |
-| **03** | [食譜登錄 SOP 與實戰範本](03_recipe_ingestion_sop_and_case_studies.md) | 規範 Zero-Surprise Protocol（寫入前強制授權）、三階段逆向登錄 SOP（剖析提問、六大資料庫依序寫入、六重校驗標準）、核心防呆鐵律與經典實戰案例。 | 接收到玩家解鎖之新食譜截圖/文字、準備向試算表寫入全新料理與原料前。 |
-| **04** | [數位雙生閉環檢查與二元健康診斷手冊](04_production_health_and_diagnostics.md) | 規範雙關卡審計流程、純二元健康燈號判定（🟢/🔴）、物質操縱機雙槽湊滿 0.20/s 物理約束、與五大物理故障診斷字典。 | 執行全廠產線健康大體檢、排查沙盒斷流/欠壓、升級副產物折抵演算法時。 |
-| **—** | [開發決策日誌 (CHANGELOG)](CHANGELOG.md) | 自 `PROJECT_STATUS.md` 移出之完整歷史決策逐字紀錄（最新在上）。 | 追溯某項物理規則或演算法的修改原因與來龍去脈時。 |
+| 文件 | 核心內容與職責 | 查閱使用情境 |
+|---|---|---|
+| [00_ARCHITECTURE_MAP.md](00_ARCHITECTURE_MAP.md) | 詳解 `data ➔ core ➔ services ➔ components` 四層積木與單向依賴鐵律。 | 動到 `src/` 程式碼結構或跨模組呼叫前。 |
+| [01_production_logic_and_physics.md](01_production_logic_and_physics.md) | 定義傳送帶物流、連續流體、雙階泵機階梯、虛空閉環、電網 2:1:1、生化隔離與自動廚師機極限。 | 推導設備台數、調整物理常數、排查管網混流或生化警告時。 |
+| [02_data_schema_and_pipeline.md](02_data_schema_and_pipeline.md) | 詳解 `src/data/*.json` 欄位型別、物品分類資料推導（`src/core/catalog.ts`）與計算資料流。 | 修改資料庫結構、工作台表單或新增分類規則時。 |
+| [03_recipe_ingestion_sop_and_case_studies.md](03_recipe_ingestion_sop_and_case_studies.md) | 規範 Zero-Surprise 前置確認、JSON／工作台食譜登錄步驟與 `npm run check` 校驗標準。 | 收到新食譜截圖／文字準備寫入 `src/data/*.json` 前。 |
+| [04_production_health_and_diagnostics.md](04_production_health_and_diagnostics.md) | 規範數位雙生雙關卡檢查、故障代碼字典，以及 `npm run check` / `vitest` / 快照比對排錯指南。 | 體檢失敗、回歸指紋變動或排查物理對帳落差時。 |
+| [OVERHAUL_PLAN.md](OVERHAUL_PLAN.md) | 跨階段整改清單與預先盤點之「待玩家核實遊戲物理清單」。 | 進行專案架構重構與階段驗收時。 |
+| [CHANGELOG.md](CHANGELOG.md) | 完整開發歷史決策紀錄（最新在上）。 | 追溯某項規則或演算法演進原因時。 |
 
 ---
 
-## AI 角色定位與防禦性禁忌紅線
+## AI 5 大防禦性禁忌紅線
 
-### 核心使命 (Persona & Mission)
-* **角色**：Snacktorio 自動化產線架構師與平衡計算專家。
-* **任務**：
-  1. 負責遊戲之產線推導（固體設備台數、最簡整數比、輸送帶分流拓撲）。
-  2. 連續流體（fl/s）與即時電網負載（FV/s）配置、發電熔爐 2:1:1 閉環與智慧泵機階梯配置。
-  3. 食材生化特性檢核（時序發酵緩衝長度、乳製品遇熱凝固隔離、堅果香料過敏原獨立專線、食材腐壞時限）。
-  4. 維護、更新與除錯《Snacktorio 遊戲資料庫與生產規劃表.xlsx》。
-
-### AI 5 大防禦性禁忌紅線 (Top Anti-Patterns)
-
-1. **嚴禁未經確認逕行寫入試算表 (Zero-Surprise Breach)**：
-   * 任何對試算表檔案的寫入、修改、更新、清空操作，**必須主動向玩家提報詳細的變更計劃（分頁、座標、內容、公式影響），並獲得玩家明確授權同意後方可執行**。
-2. **嚴禁破壞純資料庫驅動模型 (No Hardcoding in Front-End)**：
-   * 前台雙計算機（《產線計算機》、《多料理並聯規劃》）一律由後端《計算機參數庫》平鋪資料驅動。嚴禁在前台手動插入固定資料行、靜態常數或撰寫長串巢狀 IF 判斷式。
-3. **嚴禁在動態展開區下方放置靜態元件 (No Bounding Blockers)**：
-   * 前台計算機下方（Row 16+）為無界動態溢出展開區，嚴禁在展開區下方或右下方堆疊固定表格、文字說明或總計列，避免工序展開時引發 `#REF!` 覆寫崩潰。
-4. **嚴禁循環小數填入截斷近似字串 (No Truncated Decimals)**：
-   * 遇到無法整除之循環小數（如 $1/3, 1/6, 1/11, 2/11$），**嚴禁填入截斷或近似值（如 0.3333 或 0.1667），必須一律填寫分數公式（如 `=1/3`, `=2/11`）**，確保浮點數與 GCD 計算極致精度。
-5. **嚴禁管網混流與不同流率合流 (No Shared Pipe for Different Flow Rates)**：
-   * 遊戲中連通管網內設備無抽液上限且強制絕對均分。嚴禁將不同流率需求、不同工序的設備併入同一條未經 1:1 配對的共用管網；實體佈線必須嚴格落實 **1:1 獨立專線直連**。
-
----
-
-## 試算表三大擴充設計原則 (Three Core Expansion Principles)
-
-在維護與擴充資料庫時，所有新增之結構、公式與資料必須通過以下三項自適應檢驗：
-
-1. **原則 1：未來全面自適應 (Future-Proof Self-Adaptability)**
-   * 新增之架構與公式必須能全自動適配未來推出的任何全新食譜、材料、設備與數值更動，嚴格杜絕針對特定料理名稱硬編碼特例判斷。
-2. **原則 2：防資料膨脹風險與高可維護性 (Anti-Bloat & Maintainability Guard)**
-   * 嚴禁採用長串巢狀 IF 堆疊、多重冗餘重複行或複雜的過渡運算池，確保資料庫與公式保持簡潔透明，維持極佳的長期可讀性與擴充性。
-3. **原則 3：極致精簡與輕量體量原則 (Minimalist & Lean Architecture)**
-   * 提煉本質物理邏輯，以最小資料體量達成最高效率的動態運算與精確記錄，減少不必要的輔助欄位與過渡暫存池。
+1. **嚴禁未經確認逕行寫入核心資料庫 (Zero-Surprise Breach)**：任何對 `src/data/*.json` 的寫入、修改或覆寫，必先提出變更明細與影響，獲得使用者明確授權後方可執行。
+2. **疑問必問、嚴禁臆測遊戲物理 (Ask-Before-Code)**：遇到同名替代配方、發酵／腐壞鏈來源、專線拆分規則或特殊產率等疑問，一律停下向玩家核實，嚴禁猜測寫入程式。
+3. **嚴禁寫死物品清單 (Data-Driven Only)**：前端計算機、並聯規劃、沙盒與工作台一律由 `src/data/*.json` 動態驅動，物品分類統一走 `src/core/catalog.ts`。
+4. **嚴禁循環小數截斷近似 (No Truncated Decimals)**：除不盡之產率基準應以精準分數或高精度浮點處理，避免無條件進位誤差。
+5. **嚴禁管網混流與不同流率合流**：不同流率需求與不同液體嚴禁併入同一共用管線，必須落實 1:1 獨立專線直供。

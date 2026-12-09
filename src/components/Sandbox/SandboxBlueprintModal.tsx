@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { SandboxBlueprint, SandboxNodeData, SandboxConnection, SandboxPlanConfig } from './sandboxTypes';
+import { SandboxBlueprint, SandboxNodeData, SandboxConnection, SandboxPlanConfig } from '../../core/sandbox/sandboxTypes';
 import { sandboxBlueprintService } from '../../services/sandboxBlueprintService';
 import { SyncConfig } from '../../types';
 import {

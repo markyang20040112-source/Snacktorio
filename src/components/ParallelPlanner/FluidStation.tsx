@@ -1,5 +1,5 @@
 import React from 'react';
-import { ConsolidatedPlan } from '../../services/parallelPlanner';
+import { ConsolidatedPlan } from '../../core/parallelPlanner';
 import { Droplets } from 'lucide-react';
 
 /** 全廠公用流體泵站（水/油/原位轉化/虛空 自主超頻階梯）。 */

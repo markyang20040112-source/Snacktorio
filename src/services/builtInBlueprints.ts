@@ -1,6 +1,6 @@
 import seedBlueprints from '../data/sandboxBlueprints.json';
-import type { SandboxBlueprint } from '../components/Sandbox/sandboxTypes';
-import { buildDishBlueprint } from './dishBlueprintGenerator';
+import type { SandboxBlueprint } from '../core/sandbox/sandboxTypes';
+import { buildDishBlueprint } from '../core/sandbox/dishBlueprintGenerator';
 import { dataService } from './dataService';
 
 /**

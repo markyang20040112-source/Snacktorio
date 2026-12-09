@@ -1,16 +1,14 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { SandboxNodeData, SandboxConnection, PortDefinition, SandboxBlueprint, SandboxPlanConfig } from './sandboxTypes';
-import { simulateSandboxPhysics, isItemMatch, normalizeItemName } from './sandboxPhysics';
+import { SandboxNodeData, SandboxConnection, SandboxBlueprint, SandboxPlanConfig } from '../../core/sandbox/sandboxTypes';
+import { simulateSandboxPhysics } from '../../core/sandbox/sandboxPhysics';
 import { SandboxNode } from './SandboxNode';
 import { SandboxBlueprintModal } from './SandboxBlueprintModal';
 import {
-  makeNode, calibrateNodeBaseRates, configureDishNodeRates, cloneSubgraph,
-  sameNodesIgnoringPosition, saveCanvasToLocal, calculateFitView
-} from './sandboxNodeUtils';
-import { sandboxBlueprintService } from '../../services/sandboxBlueprintService';
-import { buildPlantBlueprint } from '../../services/dishBlueprintGenerator';
+  calibrateNodeBaseRates, configureDishNodeRates, cloneSubgraph,
+  sameNodesIgnoringPosition, saveCanvasToLocal
+} from '../../core/sandbox/sandboxNodeUtils';
+import { buildPlantBlueprint } from '../../core/sandbox/dishBlueprintGenerator';
 import { Machine, Item, IntermediateRecipe, Recipe } from '../../types';
-import { isScorchingDish } from '../../services/solver';
 import { SandboxCatalogSidebar, InfrastructureType } from './SandboxCatalogSidebar';
 import { SandboxMetricsPanel } from './SandboxMetricsPanel';
 import { SandboxToolbar } from './SandboxToolbar';
@@ -19,8 +17,18 @@ import { useSandboxHover } from './useSandboxHover';
 import { useSandboxAutoPan } from './useSandboxAutoPan';
 import { DigitalTwinModal } from './DigitalTwinModal';
 import { Compass, Maximize } from 'lucide-react';
-import { buildFluidNameSet, isFluidName, rawSourceMachine } from '../../utils/itemTraits';
-import { machineSpec } from '../../utils/machineSpec';
+import { buildFluidNameSet, isFluidName } from '../../core/catalog';
+import {
+  getDefaultSandboxNodes,
+  getDefaultSandboxConnections,
+  syncAutoPeptoNodes,
+  buildAddedMachineNodes,
+  buildHarvesterNode,
+  buildInfrastructureNode
+} from './sandboxNodeFactory';
+import { validateAndCreateConnection } from './sandboxConnectionRules';
+import { useSandboxClipboard } from './useSandboxClipboard';
+import { useSandboxViewport } from './useSandboxViewport';
 
 interface SandboxSimulatorProps {
   machines: Machine[];
@@ -56,10 +64,7 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
 
     }
     // 預設樣板：1 台發電熔爐 + 1 台採煤機 (示範新手開局)
-    return [
-      makeNode({ id: 'gen-1', type: 'generator', title: '虛空熔爐 (常規發電)', machineName: '虛空熔爐', powerMode: 'regular', x: 80, y: 100, baseCycleTime: 10, baseOutputCount: 1, basePowerConsumption: 4.0, baseGoblins: 1, inputs: [{ id: 'in-coal', name: '煤炭', type: 'solid', rateRequired: 0.1 }], outputs: [] }),
-      makeNode({ id: 'miner-1', type: 'machine', title: '採煤機 (供煤)', machineName: '採掘機', x: 80, y: 320, baseCycleTime: 5, baseOutputCount: 1, basePowerConsumption: 1.0, baseGoblins: 1, inputs: [], outputs: [{ id: 'out-coal', name: '煤炭', type: 'solid', rateProvided: 0.2 }] })
-    ];
+    return getDefaultSandboxNodes();
   });
 
   const [connections, setConnections] = useState<SandboxConnection[]>(() => {
@@ -67,7 +72,7 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
     if (saved) {
       try { return JSON.parse(saved); } catch (e) { /* ignore */ }
     }
-    return [{ id: 'c-init-1', fromNodeId: 'miner-1', fromPortId: 'out-coal', toNodeId: 'gen-1', toPortId: 'in-coal', itemOrFluidName: '煤炭', type: 'solid', actualFlowRate: 0.1 }];
+    return getDefaultSandboxConnections();
   });
 
   // 畫布視角狀態 (平移與縮放)
@@ -200,96 +205,26 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
     };
   }, []);
 
-  // 快速存檔 (覆寫當前專案或若無則開啟專案庫儲存)
-  const handleQuickSave = useCallback(() => {
-    if (currentBlueprintId) {
-      const updated = sandboxBlueprintService.saveBlueprint({
-        name: currentBlueprintName,
-        nodes,
-        connections,
-        pan,
-        zoom,
-        existingId: currentBlueprintId,
-        planConfig: currentPlanConfig
-      });
-      flashFeedback(`已儲存「${updated.name}」！`);
-    } else {
-      setIsBlueprintModalOpen(true);
-    }
-  }, [currentBlueprintId, currentBlueprintName, currentPlanConfig, nodes, connections, pan, zoom, flashFeedback]);
-
-  // 剪貼簿狀態 (支援選中機台或整廠產線複製貼上)
-  const [clipboardData, setClipboardData] = useState<{ nodes: SandboxNodeData[]; connections: SandboxConnection[] } | null>(null);
-
-  // 複製選中（局部多選）或全廠產線
-  const handleCopy = useCallback(() => {
-    let nodesToCopy: SandboxNodeData[] = [];
-    const activeSelectedIds = selectedNodeIds.length > 0 ? selectedNodeIds : (selectedNodeId ? [selectedNodeId] : []);
-    if (activeSelectedIds.length > 0) {
-      nodesToCopy = nodes.filter(n => activeSelectedIds.includes(n.id));
-    }
-    // 若未選取特定節點，則預設複製當前整廠產線
-    if (nodesToCopy.length === 0) {
-      nodesToCopy = [...nodes];
-    }
-    if (nodesToCopy.length === 0) return;
-
-    const nodeIds = new Set(nodesToCopy.map(n => n.id));
-    const connsToCopy = connections.filter(c => nodeIds.has(c.fromNodeId) && nodeIds.has(c.toNodeId));
-
-    setClipboardData({ nodes: nodesToCopy, connections: connsToCopy });
-    flashFeedback(`已複製 ${nodesToCopy.length} 台機台與 ${connsToCopy.length} 條內部管線至剪貼簿！(按 Ctrl+V 貼上)`);
-  }, [selectedNodeIds, selectedNodeId, nodes, connections]);
-
-  // 貼上產線 (在當前視野中央附近產生副本)
-  const handlePaste = useCallback(() => {
-    if (!clipboardData || clipboardData.nodes.length === 0) {
-      flashFeedback('剪貼簿為空！請先框選/點選機台按 Ctrl+C 複製', 2500);
-      return;
-    }
-
-    const { nodes: clipNodes, connections: clipConns } = clipboardData;
-    const minX = Math.min(...clipNodes.map(n => n.x));
-    const minY = Math.min(...clipNodes.map(n => n.y));
-
-    // 計算貼上座標：置於目前視野中央附近，微幅錯開 40px
-    const offsetX = (-pan.x + 350) - minX + (Math.random() * 40);
-    const offsetY = (-pan.y + 180) - minY + (Math.random() * 40);
-
-    const { nodes: newNodes, connections: newConns } =
-      cloneSubgraph(clipNodes, clipConns, offsetX, offsetY, 6, recipes, intermediate);
-
-    setNodes(prev => [...prev, ...newNodes]);
-    setConnections(prev => [...prev, ...newConns]);
-    const pastedIds = newNodes.map(n => n.id);
-    setSelectedNodeIds(pastedIds);
-    setSelectedNodeId(pastedIds[0] || null);
-
-    flashFeedback(`已貼上 ${newNodes.length} 台設備與 ${newConns.length} 條管線！`);
-  }, [clipboardData, pan]);
-
-  // 鍵盤 Ctrl+S / Ctrl+C / Ctrl+V 快捷鍵監聽
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
-        return;
-      }
-      if (e.ctrlKey || e.metaKey) {
-        if (e.key.toLowerCase() === 's') {
-          e.preventDefault();
-          handleQuickSave();
-        } else if (e.key.toLowerCase() === 'c') {
-          e.preventDefault();
-          handleCopy();
-        } else if (e.key.toLowerCase() === 'v') {
-          e.preventDefault();
-          handlePaste();
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleQuickSave, handleCopy, handlePaste]);
+  // 快速存檔 / 剪貼簿複製貼上與快捷鍵 (Ctrl+S / Ctrl+C / Ctrl+V)
+  const { handleQuickSave, handleCopy, handlePaste } = useSandboxClipboard({
+    nodes,
+    setNodes,
+    connections,
+    setConnections,
+    pan,
+    zoom,
+    selectedNodeId,
+    selectedNodeIds,
+    setSelectedNodeId,
+    setSelectedNodeIds,
+    currentBlueprintId,
+    currentBlueprintName,
+    currentPlanConfig,
+    setIsBlueprintModalOpen,
+    flashFeedback,
+    recipes,
+    intermediate,
+  });
 
   // 載入專案 (清空並覆寫當前畫布，同時校準歷史殘留產能倍率)
   const handleLoadBlueprint = useCallback((bp: SandboxBlueprint) => {
@@ -352,547 +287,73 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
   }, []);
 
   // ==========================================
-  // 終端料理產能換算與熾熱菜餚連動引擎
-  // ==========================================
-
-  // 動態同步全廠熾熱菜餚總和產能至【胃復慘】終端方塊
-  const syncAutoPeptoNodes = useCallback((currentNodes: SandboxNodeData[]): SandboxNodeData[] => {
-    // 找出畫布上所有熾熱菜餚
-    const scorchingNodes = currentNodes.filter(n => 
-      n.type === 'machine' && 
-      n.recipeName && 
-      isScorchingDish(n.recipeName, items, recipes)
-    );
-    const totalScorchingRate = scorchingNodes.reduce((sum, n) => sum + (n.targetRatePerMin || 12), 0);
-
-    const peptoRecipe = recipes.find(r => r.name === '胃復慘');
-    const chefMach = machines.find(m => m.name === '自動廚師機') || { name: '自動廚師機', power: 1.0, goblins: 3 };
-
-    return currentNodes.map(node => {
-      if (node.recipeName === '胃復慘' && (node.isAutoPepto || node.autoPeptoTrackingRate !== undefined)) {
-        if (totalScorchingRate > 0 && peptoRecipe) {
-          const updated = configureDishNodeRates(node, totalScorchingRate, peptoRecipe, chefMach as Machine);
-          return {
-            ...updated,
-            autoPeptoTrackingRate: totalScorchingRate,
-            statusNote: `🌶️ 隨 ${scorchingNodes.length} 道熾熱菜餚連動 (總和 ${totalScorchingRate} 份/分)`
-          };
-        } else {
-          return {
-            ...node,
-            autoPeptoTrackingRate: 0,
-            statusNote: '⚠️ 畫布上無熾熱菜餚連動'
-          };
-        }
-      }
-      return node;
-    });
-  }, [items, recipes, machines]);
-
-  // ==========================================
-  // 節點生成工廠 (純資料庫驅動，自適應未來任何新配方)
+  // 節點生成工廠 (純資料庫驅動，抽離至 sandboxNodeFactory.ts)
   // ==========================================
   const handleAddMachineWithRecipe = (mach: Machine, recipeOrInter?: IntermediateRecipe | Recipe) => {
-    const id = `node-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-    
-    // 解析輸入端口
-    const inputs: SandboxNodeData['inputs'] = [];
-    if (recipeOrInter) {
-      (recipeOrInter.inputs || []).forEach((inp, idx) => {
-        if (inp.name && !inp.name.startsWith('無') && inp.count > 0) {
-          inputs.push({
-            id: `in-${idx}-${inp.name}`,
-            name: inp.name,
-            type: 'solid',
-            rateRequired: Number((inp.count / (recipeOrInter.cycleTime || 5)).toFixed(3))
-          });
-        }
-      });
-      // 注入機為環境原位轉化設備，直接置於池中，不需要外採管道供水/供油！
-      if (recipeOrInter.fluidType && recipeOrInter.fluidType !== '無' && mach.name !== '注入機') {
-        inputs.push({
-          id: `in-fluid-${recipeOrInter.fluidType}`,
-          name: recipeOrInter.fluidType,
-          type: 'fluid',
-          rateRequired: recipeOrInter.fluidRate || 1.0
-        });
-      }
-    }
-
-    // 解析輸出端口
-    const outputs: SandboxNodeData['outputs'] = [];
-    if (recipeOrInter) {
-      const isOutFluid = isFluidName(recipeOrInter.name, fluidNames, items) || mach.name === '注入機';
-      const rate = mach.name === '注入機'
-        ? 999
-        : isOutFluid
-          ? (recipeOrInter.outputCount && recipeOrInter.cycleTime ? recipeOrInter.outputCount / recipeOrInter.cycleTime : 1.0)
-          : ((recipeOrInter.outputCount || 1) / (recipeOrInter.cycleTime || 5));
-
-      outputs.push({
-        id: `out-${recipeOrInter.name}`,
-        name: recipeOrInter.name,
-        type: isOutFluid ? 'fluid' : 'solid',
-        rateProvided: Number(rate.toFixed(3))
-      });
-    }
-
-    const rawNode: SandboxNodeData = makeNode({
-      id,
-      type: 'machine',
-      title: recipeOrInter ? recipeOrInter.name : mach.name,
-      machineName: mach.name,
-      recipeName: recipeOrInter?.name,
-      x: -pan.x + 350 + Math.random() * 60,
-      y: -pan.y + 200 + Math.random() * 60,
-      baseCycleTime: recipeOrInter?.cycleTime || 5,
-      baseOutputCount: recipeOrInter?.outputCount || 1,
-      basePowerConsumption: mach.power,
-      baseGoblins: mach.goblins,
-      inputs,
-      outputs
+    const { addedNodes, selectedId } = buildAddedMachineNodes({
+      mach,
+      recipeOrInter,
+      pan,
+      fluidNames,
+      items,
+      recipes,
+      machines,
+      existingNodes: nodes
     });
-
-    const isDish = recipeOrInter && recipes.some(r => r.name === recipeOrInter.name);
-    let finalNewNode = rawNode;
-
-    if (isDish && recipeOrInter) {
-      finalNewNode = configureDishNodeRates(rawNode, 12, recipeOrInter as Recipe, mach);
-    }
-
-    // 若為熾熱料理，自動加入胃復慘終端方塊並動態連動產能！
-    if (isDish && recipeOrInter && isScorchingDish(recipeOrInter.name, items, recipes)) {
-      const hasPepto = nodes.some(n => n.recipeName === '胃復慘');
-      if (!hasPepto) {
-        const peptoRecipe = recipes.find(r => r.name === '胃復慘');
-        const chefMach = machineSpec('自動廚師機', machines);
-        if (peptoRecipe) {
-          const peptoId = `node-pepto-${Date.now()}`;
-          const peptoRawNode: SandboxNodeData = makeNode({
-            id: peptoId,
-            type: 'machine',
-            title: '胃復慘',
-            machineName: '自動廚師機',
-            recipeName: '胃復慘',
-            island: '斯科瓦拉',
-            x: finalNewNode.x + 30,
-            y: finalNewNode.y + 240,
-            baseCycleTime: 5,
-            baseOutputCount: 10,
-            basePowerConsumption: chefMach.power,
-            baseGoblins: chefMach.goblins,
-            isAutoPepto: true,
-            inputs: [],
-            outputs: []
-          });
-          const peptoNode = configureDishNodeRates(peptoRawNode, 12, peptoRecipe, chefMach as Machine);
-          setNodes(prev => syncAutoPeptoNodes([...prev, finalNewNode, peptoNode]));
-          setSelectedNodeId(finalNewNode.id);
-          return;
-        }
-      }
-    }
-
-    setNodes(prev => syncAutoPeptoNodes([...prev, finalNewNode]));
-    setSelectedNodeId(finalNewNode.id);
+    setNodes(prev => syncAutoPeptoNodes([...prev, ...addedNodes], items, recipes, machines));
+    setSelectedNodeId(selectedId);
   };
 
   const handleAddItemHarvester = (item: Item) => {
-    const id = `item-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-    
-    // 依據資料庫 source 與物理特性，精準匹配實體設備
-    let machName = '收割機';
-    let titlePrefix = '採收';
-    let baseInputs: SandboxNodeData['inputs'] = [];
-    let outCount = 1;
-    let cycleTime = 5;
-
-    const rawMach = rawSourceMachine(item);
-    const isReconstructor = rawMach === '物質操縱機';
-    const isMiner = rawMach === '採掘機';
-
-    if (isReconstructor) {
-      machName = '物質操縱機';
-      outCount = item.name === '泥沼蟑螂' ? 2 : 1;
-      if (item.name === '虛空汙泥') {
-        titlePrefix = '空載凝結';
-        baseInputs = [{ id: 'in-void', name: '虛空', type: 'fluid', rateRequired: 1.0 }];
-      } else {
-        titlePrefix = '重構';
-        baseInputs = [
-          { id: 'in-base', name: '任意物品', type: 'solid', rateRequired: 0.2 },
-          { id: 'in-void', name: '虛空', type: 'fluid', rateRequired: 1.0 }
-        ];
-      }
-    } else if (isMiner) {
-      machName = '採掘機';
-      titlePrefix = '開採';
-      baseInputs = [];
-    } else {
-      machName = '收割機';
-      titlePrefix = '採收';
-      baseInputs = [];
-    }
-
-    const mach = machineSpec(machName, machines);
-    const outRate = Number((outCount / cycleTime).toFixed(3));
-
-    const newNode: SandboxNodeData = makeNode({
-      id,
-      type: 'machine',
-      title: `${titlePrefix}：${item.name}`,
-      machineName: machName,
-      island: item.island,
-      x: -pan.x + 350 + Math.random() * 60,
-      y: -pan.y + 200 + Math.random() * 60,
-      baseCycleTime: cycleTime,
-      baseOutputCount: outCount,
-      basePowerConsumption: mach.power,
-      baseGoblins: mach.goblins,
-      inputs: baseInputs,
-      outputs: [{ id: `out-${item.name}`, name: item.name, type: 'solid', rateProvided: outRate }]
-    });
-
+    const newNode = buildHarvesterNode({ item, pan, machines });
     setNodes(prev => [...prev, newNode]);
-    setSelectedNodeId(id);
+    setSelectedNodeId(newNode.id);
   };
 
   const handleAddInfrastructure = (type: InfrastructureType, subtype?: string) => {
-    const id = `infra-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-    let node: SandboxNodeData;
-
-    if (type === 'generator') {
-      const furnaceSpec = machineSpec('虛空熔爐', machines);
-      node = makeNode({
-        id,
-        type: 'generator',
-        title: subtype === 'overclock' ? '虛空熔爐 (超頻發電 16 FV/s)' : '虛空熔爐 (常規發電 4 FV/s)',
-        machineName: '虛空熔爐',
-        powerMode: subtype === 'overclock' ? 'overclock' : 'regular',
-        x: -pan.x + 350,
-        y: -pan.y + 200,
-        baseCycleTime: 10,
-        baseOutputCount: 1,
-        basePowerConsumption: subtype === 'overclock' ? 16.0 : 4.0,
-        baseGoblins: furnaceSpec.goblins,
-        inputs: subtype === 'overclock' 
-          ? [
-              { id: 'in-coal', name: '煤炭', type: 'solid', rateRequired: 0.1 },
-              { id: 'in-sludge', name: '虛空汙泥', type: 'solid', rateRequired: 0.1 }
-            ]
-          : [{ id: 'in-coal', name: '煤炭', type: 'solid', rateRequired: 0.1 }],
-        outputs: []
-      });
-    } else if (type === 'pump') {
-      const pumpSpec = machineSpec('虛空泵機', machines);
-      const isGeneric = subtype === 'generic' || !subtype;
-      const fluidName = isGeneric ? '通用流體' : subtype;
-      
-      const inputs: PortDefinition[] = [];
-      if (isGeneric) {
-        inputs.push({
-          id: 'in-fluid',
-          name: '原位轉化液/環境池',
-          type: 'fluid',
-          rateRequired: 2.0
-        });
-      }
-      // 統一配備虛空汙泥超頻端口 (可選輸入，供汙泥自動升級為 8.0 fl/s)
-      inputs.push({
-        id: 'in-sludge',
-        name: '虛空汙泥 (超頻)',
-        type: 'solid',
-        rateRequired: 0.2
-      });
-
-      node = makeNode({
-        id,
-        type: 'pump',
-        title: isGeneric ? '通用抽取泵機 (待接液源)' : `${fluidName}抽取泵機 (常規 2 fl/s)`,
-        machineName: '虛空泵機',
-        powerMode: 'regular',
-        x: -pan.x + 350,
-        y: -pan.y + 200,
-        baseCycleTime: 1,
-        baseOutputCount: 2,
-        basePowerConsumption: pumpSpec.power,
-        baseGoblins: pumpSpec.goblins,
-        efficiency: isGeneric ? 0 : 1.0,
-        statusNote: isGeneric ? '⚠️ 待連接原位轉化液或環境池' : '正常運轉中 (常規 2.0 fl/s)',
-        inputs,
-        outputs: [{ id: 'out-fluid', name: isGeneric ? '流體' : fluidName, type: 'fluid', rateProvided: isGeneric ? 0 : 2.0 }]
-      });
-    } else if (type === 'splitter') {
-      node = makeNode({
-        id,
-        type: 'splitter',
-        title: '物品分流器 (待進料)',
-        machineName: '分流器',
-        x: -pan.x + 350,
-        y: -pan.y + 200,
-        baseCycleTime: 0,
-        baseOutputCount: 1,
-        basePowerConsumption: 0,
-        baseGoblins: 0,
-        efficiency: 0,
-        statusNote: '⚠️ 待連接輸入物料',
-        splitterMode: 'equal',
-        splitterRatios: [1, 1],
-        inputs: [
-          { id: 'in-item', name: '待分流物料', type: 'solid' }
-        ],
-        outputs: [
-          { id: 'out-item-1', name: '分流A (50%)', type: 'solid', rateProvided: 0 },
-          { id: 'out-item-2', name: '分流B (50%)', type: 'solid', rateProvided: 0 }
-        ]
-      });
-    } else if (type === 'buffer_decay') {
-      // 發酵變質 / 輸送緩衝方塊 (支援指定變質物或泛用緩衝)
-      const perishItem = subtype ? items.find(i => i.name === subtype) : null;
-      const rawName = perishItem?.name || '發酵原料';
-      const prodName = perishItem?.spoilProduct || '熟成產物';
-      const spoilSeconds = Number(perishItem?.spoilTime) || 15;
-
-      node = makeNode({
-        id,
-        type: 'buffer_decay',
-        title: perishItem ? `發酵：${rawName} ➔ ${prodName}` : '發酵變質緩衝方塊',
-        machineName: '發酵緩衝',
-        recipeName: prodName,
-        x: -pan.x + 350,
-        y: -pan.y + 200,
-        baseCycleTime: spoilSeconds,
-        baseOutputCount: 1,
-        basePowerConsumption: 0,
-        baseGoblins: 0,
-        efficiency: 0,
-        statusNote: `⏳ 發酵需時 ${spoilSeconds}s (傳送帶長度 ≥ ${spoilSeconds} 格)`,
-        inputs: [
-          { id: 'in-raw', name: rawName, type: 'solid', rateRequired: 0.2 }
-        ],
-        outputs: [
-          { id: 'out-spoiled', name: prodName, type: 'solid', rateProvided: 0 }
-        ]
-      });
-    } else {
-      // 環境池 (水池, 油池, 虛空裂隙)
-      const fluid = subtype || '油池';
-      node = makeNode({
-        id,
-        type: 'environment_pool',
-        title: `環境資源：${fluid}`,
-        x: -pan.x + 300,
-        y: -pan.y + 150,
-        baseCycleTime: 1,
-        baseOutputCount: 999,
-        basePowerConsumption: 0,
-        baseGoblins: 0,
-        inputs: [],
-        outputs: [{ id: `out-env-${fluid}`, name: fluid.replace('池', ''), type: 'fluid', rateProvided: 999 }]
-      });
-    }
-
+    const node = buildInfrastructureNode({ type, subtype, pan, machines, items });
     setNodes(prev => [...prev, node]);
-    setSelectedNodeId(id);
+    setSelectedNodeId(node.id);
   };
 
   // ==========================================
-  // 滑鼠互動：拖曳、平移與縮放
+  // 滑鼠互動：拖曳、平移與縮放（抽離至 useSandboxViewport.ts）
   // ==========================================
-  const handleCanvasMouseDown = (e: React.MouseEvent) => {
-    // 支援 Shift+左鍵 或 框選模式：啟動矩形框選
-    if (e.button === 0 && (e.shiftKey || isMarqueeMode)) {
-      const rect = canvasRef.current?.getBoundingClientRect();
-      if (rect) {
-        const worldX = (e.clientX - rect.left - pan.x) / zoom;
-        const worldY = (e.clientY - rect.top - pan.y) / zoom;
-        setSelectionBox({
-          startX: worldX,
-          startY: worldY,
-          currentX: worldX,
-          currentY: worldY
-        });
-        setSelectedNodeIds([]);
-        setSelectedNodeId(null);
-      }
-      return;
-    }
-
-    // 支援中鍵 (button === 1)、右鍵 (button === 2) 或左鍵點擊背景平移畫布
-    if (e.button === 1 || e.button === 2 || e.target === canvasRef.current || (e.target as HTMLElement).tagName === 'svg') {
-      setIsPanning(true);
-      dragStartRef.current = {
-        mouseX: e.clientX,
-        mouseY: e.clientY,
-        initialX: pan.x,
-        initialY: pan.y
-      };
-      if (e.button === 0) {
-        setSelectedNodeId(null);
-        setSelectedNodeIds([]);
-      }
-    }
-  };
-
-  const handleMouseMove = (e: React.MouseEvent) => {
-    lastMousePosRef.current = { clientX: e.clientX, clientY: e.clientY };
-
-    // 矩形框選拖曳中
-    if (selectionBox) {
-      const rect = canvasRef.current?.getBoundingClientRect();
-      if (rect) {
-        const worldX = (e.clientX - rect.left - pan.x) / zoom;
-        const worldY = (e.clientY - rect.top - pan.y) / zoom;
-        setSelectionBox(prev => prev ? { ...prev, currentX: worldX, currentY: worldY } : null);
-
-        const minX = Math.min(selectionBox.startX, worldX);
-        const maxX = Math.max(selectionBox.startX, worldX);
-        const minY = Math.min(selectionBox.startY, worldY);
-        const maxY = Math.max(selectionBox.startY, worldY);
-
-        const insideIds = nodes.filter(n => {
-          const w = 260;
-          const h = 180;
-          return n.x + w >= minX && n.x <= maxX && n.y + h >= minY && n.y <= maxY;
-        }).map(n => n.id);
-
-        setSelectedNodeIds(insideIds);
-        setSelectedNodeId(insideIds[insideIds.length - 1] || null);
-      }
-      return;
-    }
-
-    // 支援中鍵 (buttons & 4) 或右鍵 (buttons & 2) 隨時拖曳平移 (即便正在拉線或拖曳)
-    if ((e.buttons & 4) || (e.buttons & 2)) {
-      setPan(prev => {
-        const nextX = prev.x + e.movementX;
-        const nextY = prev.y + e.movementY;
-        panRef.current = { x: nextX, y: nextY };
-        return { x: nextX, y: nextY };
-      });
-      if (connectingSource) {
-        const rect = canvasRef.current?.getBoundingClientRect();
-        if (rect) {
-          setConnectingSource(prev => prev ? {
-            ...prev,
-            currentX: (e.clientX - rect.left - (pan.x + e.movementX)) / zoom,
-            currentY: (e.clientY - rect.top - (pan.y + e.movementY)) / zoom
-          } : null);
-        }
-      }
-      return;
-    }
-
-    if (isPanning) {
-      const dx = e.clientX - dragStartRef.current.mouseX;
-      const dy = e.clientY - dragStartRef.current.mouseY;
-      setPan({
-        x: dragStartRef.current.initialX + dx,
-        y: dragStartRef.current.initialY + dy
-      });
-      panRef.current = {
-        x: dragStartRef.current.initialX + dx,
-        y: dragStartRef.current.initialY + dy
-      };
-    } else if (draggingNodeId) {
-      const dx = (e.clientX - dragStartRef.current.mouseX) / zoom;
-      const dy = (e.clientY - dragStartRef.current.mouseY) / zoom;
-      const posMap = dragNodesStartPositionsRef.current;
-
-      setNodes(prev => prev.map(n => {
-        if (posMap && posMap[n.id]) {
-          return {
-            ...n,
-            x: posMap[n.id].x + dx,
-            y: posMap[n.id].y + dy
-          };
-        } else if (n.id === draggingNodeId) {
-          return {
-            ...n,
-            x: (dragStartRef.current.initialX || n.x) + dx,
-            y: (dragStartRef.current.initialY || n.y) + dy
-          };
-        }
-        return n;
-      }));
-    } else if (connectingSource) {
-      const rect = canvasRef.current?.getBoundingClientRect();
-      if (rect) {
-        setConnectingSource(prev => prev ? {
-          ...prev,
-          currentX: (e.clientX - rect.left - pan.x) / zoom,
-          currentY: (e.clientY - rect.top - pan.y) / zoom
-        } : null);
-      }
-    }
-
-    // 邊緣自動推鏡頭 (Auto-Pan)：拉線或拖曳節點時游標靠近邊界 80px 自動平移
-    handleEdgeAutoPan(e, Boolean(connectingSource || draggingNodeId));
-  };
-
-  const handleMouseUp = () => {
-    if (selectionBox) {
-      if (selectedNodeIds.length > 0) {
-        flashFeedback(`已框選 ${selectedNodeIds.length} 台機台！(可按 Ctrl+C 複製)`);
-      }
-      setSelectionBox(null);
-    }
-    setIsPanning(false);
-    setDraggingNodeId(null);
-    setConnectingSource(null);
-    stopAutoPan();
-  };
-
-  const handleWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    const rect = canvasRef.current?.getBoundingClientRect();
-    if (!rect) return;
-
-    // Shift + 滾輪：水平平移畫布
-    if (e.shiftKey) {
-      setPan(prev => {
-        const next = { x: prev.x - e.deltaY, y: prev.y };
-        panRef.current = next;
-        return next;
-      });
-      return;
-    }
-
-    // 以滑鼠游標為錨點縮放 (Zoom toward mouse pointer，允許微縮至 10% 縱覽全局)
-    const zoomFactor = e.deltaY > 0 ? 0.9 : 1.1;
-    const newZoom = Math.min(2.0, Math.max(0.1, zoom * zoomFactor));
-
-    const mouseCanvasX = (e.clientX - rect.left - pan.x) / zoom;
-    const mouseCanvasY = (e.clientY - rect.top - pan.y) / zoom;
-
-    const newPanX = e.clientX - rect.left - mouseCanvasX * newZoom;
-    const newPanY = e.clientY - rect.top - mouseCanvasY * newZoom;
-
-    setZoom(newZoom);
-    zoomRef.current = newZoom;
-    setPan({ x: newPanX, y: newPanY });
-    panRef.current = { x: newPanX, y: newPanY };
-
-    if (connectingSource) {
-      setConnectingSource(prev => prev ? {
-        ...prev,
-        currentX: mouseCanvasX,
-        currentY: mouseCanvasY
-      } : null);
-    }
-  };
-
-  // 全景適應 (Fit to View / Zoom to Fit)
-  const handleFitToView = useCallback(() => {
-    if (!canvasRef.current) return;
-    const rect = canvasRef.current.getBoundingClientRect();
-    const fit = calculateFitView(nodes, rect.width, rect.height);
-    setZoom(fit.zoom);
-    zoomRef.current = fit.zoom;
-    setPan(fit.pan);
-    panRef.current = fit.pan;
-    flashFeedback(`已縮放至全景 (${(fit.zoom * 100).toFixed(0)}%)！`);
-  }, [nodes]);
+  const {
+    handleCanvasMouseDown,
+    handleMouseMove,
+    handleMouseUp,
+    handleWheel,
+    handleFitToView,
+  } = useSandboxViewport({
+    canvasRef,
+    nodes,
+    setNodes,
+    pan,
+    setPan,
+    zoom,
+    setZoom,
+    panRef,
+    zoomRef,
+    lastMousePosRef,
+    dragStartRef,
+    dragNodesStartPositionsRef,
+    isMarqueeMode,
+    selectionBox,
+    setSelectionBox,
+    selectedNodeIds,
+    setSelectedNodeId,
+    setSelectedNodeIds,
+    isPanning,
+    setIsPanning,
+    draggingNodeId,
+    setDraggingNodeId,
+    connectingSource,
+    setConnectingSource,
+    handleEdgeAutoPan,
+    stopAutoPan,
+    flashFeedback,
+  });
 
   const handleNodeSelect = (nodeId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -937,7 +398,7 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
 
     setNodes(prev => {
       const remaining = prev.filter(n => !idsToDelete.includes(n.id));
-      return syncAutoPeptoNodes(remaining);
+      return syncAutoPeptoNodes(remaining, items, recipes, machines);
     });
     setConnections(prev => prev.filter(c => !idsToDelete.includes(c.fromNodeId) && !idsToDelete.includes(c.toNodeId)));
     setSelectedNodeIds(prev => prev.filter(i => !idsToDelete.includes(i)));
@@ -957,9 +418,9 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
         }
         return node;
       });
-      return syncAutoPeptoNodes(next);
+      return syncAutoPeptoNodes(next, items, recipes, machines);
     });
-  }, [recipes, machines, syncAutoPeptoNodes]);
+  }, [items, recipes, machines]);
 
   const handleToggleMock = (id: string) => {
     setNodes(prev => prev.map(n => {
@@ -1005,142 +466,29 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
     });
   };
 
-  // 檢查分流器/泵機既有下游連線是否與即將連入的物料不符；不符則提示並取消拉線
-  const hasDownstreamConflict = (hubNodeId: string, incomingName: string, hubLabel: string): boolean => {
-    const outgoingConns = connections.filter(c => c.fromNodeId === hubNodeId);
-    for (const outConn of outgoingConns) {
-      const downstreamNode = nodes.find(n => n.id === outConn.toNodeId);
-      const downstreamInPort = downstreamNode?.inputs.find(p => p.id === outConn.toPortId);
-      if (downstreamNode && downstreamInPort) {
-        if (!isItemMatch(incomingName, downstreamInPort.name, downstreamNode, downstreamInPort.id)) {
-          alert(`⚠️ ${hubLabel}下游衝突！\n該${hubLabel}下游已連接至「${downstreamNode.title}」的「${downstreamInPort.name}」端口。\n無法連入不相符的「${incomingName}」！`);
-          setConnectingSource(null);
-          return true;
-        }
-      }
-    }
-    return false;
-  };
-
-  // 連線終點放開 (雙向對接：無論先拉輸出端或先拉輸入端，皆可自動接合)
+  // 連線終點放開 (雙向對接：規則驗證抽離至 sandboxConnectionRules.ts)
   const handleEndConnect = (
-    targetNodeId: string, 
-    targetPortId: string, 
+    targetNodeId: string,
+    targetPortId: string,
     targetIsOutput: boolean
   ) => {
     if (!connectingSource) return;
     stopAutoPan();
 
-    if (connectingSource.nodeId === targetNodeId) {
-      setConnectingSource(null);
-      return; // 避免自連
+    const result = validateAndCreateConnection({
+      connectingSource,
+      targetNodeId,
+      targetPortId,
+      targetIsOutput,
+      nodes,
+      connections
+    });
+
+    if (result.status === 'ok') {
+      setConnections(prev => [...prev, result.connection]);
+    } else if (result.alertMessage) {
+      alert(result.alertMessage);
     }
-
-    // 檢查方向：不能輸出接輸出、輸入接輸入
-    if (connectingSource.isOutput === targetIsOutput) {
-      alert(
-        connectingSource.isOutput
-          ? '⚠️ 端口連接錯誤：不能將「輸出端口」連接至另一個「輸出端口」！請連接至目標機台的「輸入端」。'
-          : '⚠️ 端口連接錯誤：不能將「輸入端口」連接至另一個「輸入端口」！請連接至來源機台的「輸出端」。'
-      );
-      setConnectingSource(null);
-      return;
-    }
-
-    // 辨別實體供需方向：無論先拉哪端，統一規整為 from (輸出端) -> to (輸入端)
-    const fromNodeId = connectingSource.isOutput ? connectingSource.nodeId : targetNodeId;
-    const fromPortId = connectingSource.isOutput ? connectingSource.portId : targetPortId;
-    const toNodeId = connectingSource.isOutput ? targetNodeId : connectingSource.nodeId;
-    const toPortId = connectingSource.isOutput ? targetPortId : connectingSource.portId;
-
-    const fromNode = nodes.find(n => n.id === fromNodeId);
-    const toNode = nodes.find(n => n.id === toNodeId);
-    if (!fromNode || !toNode) {
-      setConnectingSource(null);
-      return;
-    }
-
-    const outPort = fromNode.outputs.find(p => p.id === fromPortId);
-    const inPort = toNode.inputs.find(p => p.id === toPortId);
-    if (!outPort || !inPort) {
-      setConnectingSource(null);
-      return;
-    }
-
-    // 檢查類型相容性 (solid 連 solid, fluid 連 fluid)
-    if (outPort.type !== inPort.type) {
-      alert(`⚠️ 端口類型不相容：無法將 ${outPort.type === 'fluid' ? '流體' : '固體'} 連接至 ${inPort.type === 'fluid' ? '流體' : '固體'} 端口！`);
-      setConnectingSource(null);
-      return;
-    }
-
-    // 注入機輸出防呆：注入機為原位轉化設備，輸出液體必須先接至泵機，再由泵機供入目標設備
-    if (fromNode.machineName === '注入機' && toNode.type !== 'pump') {
-      alert('⚠️ 注入機屬於「原位轉化」環境設備，原位轉化液無法直接拉管接至加工機台！\n請先將注入機輸出端接至「抽取泵機」，再由泵機抽取輸送至目標設備。');
-      setConnectingSource(null);
-      return;
-    }
-
-    // 若目標端為分流器：檢查物料混流衝突與下游相容性
-    if (toNode.type === 'splitter') {
-      const existingIncoming = connections.filter(c => c.toNodeId === toNode.id);
-      if (existingIncoming.length > 0) {
-        const existingItem = normalizeItemName(existingIncoming[0].itemOrFluidName);
-        const newItem = normalizeItemName(outPort.name);
-        if (existingItem && newItem && existingItem !== '待分流物料' && newItem !== '待分流物料' && existingItem !== newItem) {
-          alert(`⚠️ 分流器物料衝突！\n該分流器已接收「${existingItem}」，嚴禁混入「${newItem}」造成混流污染！\n如需分流請使用獨立分流器。`);
-          setConnectingSource(null);
-          return;
-        }
-      }
-
-      // 檢查分流器已有的下游連線是否與即將連入的物料衝突
-      if (hasDownstreamConflict(toNode.id, outPort.name, '分流器')) return;
-    }
-
-    // 若目標端為通用泵機：檢查泵機下游連線是否與即將連入的液源相容
-    if (toNode.type === 'pump' && inPort.id === 'in-fluid') {
-      if (hasDownstreamConflict(toNode.id, outPort.name, '泵機')) return;
-    }
-
-    // 檢查物料名稱相容性 (嚴格認物品)
-    const isUnconfiguredSplitterOut = fromNode.type === 'splitter' && (
-      normalizeItemName(outPort.name) === '分流物品' ||
-      outPort.name.startsWith('分流') ||
-      connections.filter(c => c.toNodeId === fromNode.id).length === 0
-    );
-    const isUnconfiguredPumpOut = fromNode.type === 'pump' && (
-      outPort.name === '通用流體' ||
-      connections.filter(c => c.toNodeId === fromNode.id && c.toPortId === 'in-fluid').length === 0
-    );
-
-    if (!isUnconfiguredSplitterOut && !isUnconfiguredPumpOut && !isItemMatch(outPort.name, inPort.name, toNode, inPort.id)) {
-      alert(`⚠️ 物料不符合！\n目標端口需求：「${inPort.name}」\n來源輸出提供：「${outPort.name}」\n兩者不相符，無法連接！`);
-      setConnectingSource(null);
-      return;
-    }
-
-    // 檢查是否已存在相同連線
-    const exists = connections.some(
-      c => c.fromNodeId === fromNode.id && c.fromPortId === outPort.id && c.toNodeId === toNode.id && c.toPortId === inPort.id
-    );
-    if (exists) {
-      setConnectingSource(null);
-      return;
-    }
-
-    const newConnection: SandboxConnection = {
-      id: `conn-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      fromNodeId: fromNode.id,
-      fromPortId: outPort.id,
-      toNodeId: toNode.id,
-      toPortId: inPort.id,
-      itemOrFluidName: outPort.name,
-      type: outPort.type,
-      actualFlowRate: 0
-    };
-
-    setConnections(prev => [...prev, newConnection]);
     setConnectingSource(null);
   };
 

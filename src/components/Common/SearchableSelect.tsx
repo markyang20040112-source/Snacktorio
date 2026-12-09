@@ -7,6 +7,8 @@ export interface SelectOption {
   label: string;
   sublabel?: string;
   badge?: string;
+  keywords?: string;
+  tags?: { text: string; isFluid?: boolean }[];
 }
 
 export interface SelectOptionGroup {
@@ -64,7 +66,8 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
           opt =>
             opt.label.toLowerCase().includes(q) ||
             opt.value.toLowerCase().includes(q) ||
-            (opt.sublabel && opt.sublabel.toLowerCase().includes(q))
+            (opt.sublabel && opt.sublabel.toLowerCase().includes(q)) ||
+            (opt.keywords && opt.keywords.toLowerCase().includes(q))
         ),
       }))
       .filter(g => g.options.length > 0);
@@ -308,6 +311,22 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                               <span className="block truncate">{opt.label}</span>
                               {opt.badge && (
                                 <span className="text-[10px] text-slate-400">{opt.badge}</span>
+                              )}
+                              {opt.tags && opt.tags.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                                  {opt.tags.map((t, tIdx) => (
+                                    <span
+                                      key={tIdx}
+                                      className={`text-[10px] px-1 rounded truncate max-w-[140px] ${
+                                        t.isFluid
+                                          ? 'text-cyan-400/90 bg-cyan-950/60'
+                                          : 'text-slate-400 bg-slate-950/60'
+                                      }`}
+                                    >
+                                      {t.text}
+                                    </span>
+                                  ))}
+                                </div>
                               )}
                             </div>
                           </div>

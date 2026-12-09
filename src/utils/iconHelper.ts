@@ -1,7 +1,7 @@
 import itemIconsData from '../data/itemIcons.json';
 import recipesData from '../data/recipes.json';
 import { dataService } from '../services/dataService';
-import { ITEM_ACTION_PREFIX } from './actionVerbs';
+import { ITEM_ACTION_PREFIX } from '../core/actionVerbs';
 
 const itemIcons: Record<string, string> = itemIconsData as Record<string, string>;
 

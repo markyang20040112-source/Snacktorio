@@ -1,5 +1,5 @@
 import React from 'react';
-import { ConsolidatedPlan } from '../../services/parallelPlanner';
+import { ConsolidatedPlan } from '../../core/parallelPlanner';
 import { Zap, Flame, Users } from 'lucide-react';
 
 /** 全廠電網負載與小妖精總結算。 */
