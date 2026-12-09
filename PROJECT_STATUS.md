@@ -24,11 +24,11 @@
   | 檔案 | 內容 | 筆數 |
   |---|---|---|
   | `machines.json` | 機器設備 | 20 |
-  | `items.json` | 食材與生化屬性 | 164 |
+  | `items.json` | 食材與生化屬性（含 `糊糊`） | 165 |
   | `intermediateRecipes.json` | 中間配方 | 66 |
   | `recipes.json` | 終端料理食譜 | 42 |
-  | `calculatorDb.json` | 工序 412 / 流體需量 251（過渡期對照） | — |
-  | `itemIcons.json` | 圖標對照（不含終端菜餚） | 150 |
+  | `calculatorDb.json` | 工序 412 / 流體需量 251（Phase 6B 過渡對照） | — |
+  | `itemIcons.json` | 圖標對照（不含終端菜餚） | 151 |
   | `sandboxBlueprints.json` | 沙盒自訂 / 修改專案（官方料理藍圖改為執行期自動生成，不存檔） | 0 |
 
 * **執行環境**：純 Node.js 22+ 與 TypeScript（已完全移除舊 Python 腳本與 `.venv`）。
@@ -44,6 +44,7 @@
 | `src/core/sandbox/` | 沙盒純領域引擎：物理模擬 (`sandboxPhysics.ts`、`sandboxDevicePhysics.ts`)、走線 (`sandboxRouting.ts`)、節點工廠 (`sandboxNodeUtils.ts`)、動態藍圖 (`dishBlueprintGenerator.ts` 等) 與數位雙生閉環審計 (`digitalTwinAudit.ts`) |
 | `src/core/catalog.ts` | 物品分類、流體判定、原料來源機台、中和配餐 (`findRemedyRecipe`)、機台規格 (`machineSpec`) 與祖源防死鎖 |
 | `src/core/dataLint.ts` & `src/core/math.ts` & `src/core/dataHash.ts` | 純資料完整性與錯字檢查、分數與 GCD 數學工具、資料集雜湊與版本衝突比對 |
+| `src/core/dataNormalize.ts` & `src/core/sourceOptions.ts` | 舊版空值／陣列正規化 (`null` / `string[]`)、多做法替代配方與雙來源熟成自動偵測 |
 | `src/core/parallelPlanner.ts` | 多料理並聯純運算層 (`runParallelPlan`、`consolidatePlan`) |
 | `src/services/` | `subscribe` 訂閱制單一資料源＋版本衝突與 Lint 把關 (`dataService.ts`、`useAppData.ts`)、Token 安全設定 (`syncConfigStore.ts`)、GitHub API 原子同步與遠端 SHA 防覆蓋 (`githubSync.ts`)、官方藍圖生成 (`builtInBlueprints.ts`)、沙盒 `v2` 原子存檔 (`sandboxStorage.ts`、`sandboxBlueprintService.ts`) |
 | `src/components/ParallelPlanner/` | 產線平衡計算機 UI（`ParallelPlanner` + `FluidStation` / `PowerStation` / `ProcessTable` / `KpiSummary`） |
@@ -98,14 +99,16 @@
 - [x] ★ 產線計算機與沙盒模擬器邏輯全面統一、副產物拓撲直連、全廠 42 道食譜 100% 稼動率滿載與自癒機台清零達成
 - [x] ★ D 組：沙盒與計算機基建（泵機台數、總耗電、發電熔爐 2:1:1、哥布林數）42 道料理 100% 對齊、全機台數值由 `machines.json` 驅動、數位雙生第一關三項基建對帳實裝
 - [x] ★ E 組：沙盒動態產線規劃生成器 (buildPlantBlueprint + SandboxPlannerTab)、非整數倍廚師機稼動率物理對齊、專案庫純自建重構 (移除 42 道預設專案)、即時物理監控面板收合
-- [ ] 依遊戲推進持續登錄後半段新島嶼與高階配方
-- [ ] 【冰塊 → 糊糊】糊糊未登錄（目前無食譜使用，使用者需要時自行登錄；`npm run check` 僅警告）
+- [x] 【冰塊 → 糊糊】補登錄 `糊糊` 至 `items.json`、`itemIcons.json` 與 `public/icons/糊糊.png`（全庫品質檢查歸零警告）
+- [x] Phase 6A：核心 JSON 空值統一 `null`、`items.attributes` 轉陣列、`machines.json` 結構化產率開放網頁修改、多來源指定與即時切換 UI
+- [ ] Phase 6B：新單一配方樹引擎（熟成鏈 + 流體平分拆線）vs `calculatorDb.json` 全 42 道核對後退役舊帳本
 
 ---
 
 ## 7. 近期決策摘要 (Recent Decisions)
 > 完整原文見 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)。新紀錄請先追加詳細內容至 CHANGELOG 頂端，再於此更新摘要（保留最近約 10 筆）。
 
+* **2026-12-09｜專案整改 Phase 6A：`糊糊` 補登錄、核心 JSON 空值與屬性陣列統一、機台效率結構化開放網頁編輯、`Q-Data-1/2/3` 對齊與雙層來源切換**：補齊 `糊糊` 與像素圖示（全庫 **0 警告**）；清除 155 筆 `{name:"無",count:0}` 哨兵列、空值統一 `null`、`items.attributes` 轉 `string[]`（新增 `dataNormalize.ts` 相容舊暫存）；`machines.json` 補結構化產率與發電數值並接入計算機／沙盒與 `MachineManager`；`intermediateRecipes` 標記 `variant`、`recipes` 加入選填 `sourceOverrides`（`SourceOverridesEditor.tsx` ＋ `ParallelPlanner.tsx` 即時切換）；29/29 測試、1,386 指紋 0 變更、`npm run check` 與 `npm run build` 全過。詳細決策見 `docs/CHANGELOG.md`。
 * **2026-12-09｜專案整改 Phase 5：沙盒流暢度與 Undo/Redo、`Toast`/錯誤邊界/`React.lazy` 拆分、`UI-OPT-1` 安全改名與 `UI-OPT-3` 並聯明細**：抽離 `sandboxGeometry.ts`、拖曳增量走線快取、`React.memo` ＋ 穩定 callback、移除節點 `transition-all`、新增 `useSandboxHistory`（`Ctrl+Z`/`Ctrl+Shift+Z`/`Delete`/`Esc`）；新增 `FeedbackProvider` 取代全站 26 處原生 `alert`/`confirm`，補齊 `<ErrorBoundary>` 與 `React.lazy` 分頁拆包；實作 `referenceGuard.ts` 一鍵安全改名與刪除引用提示（`UI-OPT-1`）及 `DishBreakdownPanel.tsx`（`UI-OPT-3`）與並聯狀態 `sessionStorage` 保留；1,386 指紋 0 變更、`npm run check` 與 `npm run build` 全過。詳細決策見 `docs/CHANGELOG.md`。
 * **2026-12-09｜專案整改 Phase 4：連分數最簡比、`ceilEps` 容差、菱形依賴記憶化與 16 筆截斷小數還原（42/42 數位雙生全過）**：`math.ts` 改用連分數有理逼近（`1667:2000 ➔ 5:6`、`0.091 ➔ 1/11`、`0.133 ➔ 2/15`、`0.067 ➔ 1/15`）並實作 `ceilEps`/`gtEps`；`capacity.ts` 改用 `memo` + 獨立環檢測並移除錯寫後備產率；`calculatorDb.json` 依玩家確認還原 16 筆截斷分數（【殺戮芝士麵】24/48 份與【咒語餃子】60 份台數正確），`dataLint.ts` 啟用 ≥6 位小數守門；`npm test` 24/24、42/42 數位雙生與 `npm run check` 全過。詳細決策見 `docs/CHANGELOG.md`。
 * **2026-12-09｜專案整改 Phase 3：資料訂閱制、跨版本衝突視窗 (`UI-OPT-2`)、遠端 SHA 防覆蓋與沙盒 `v2` 原子存檔**：新增 `core/dataHash.ts` 與 `services/useAppData.ts`，將 `dataService` 升級為 `useSyncExternalStore` 單一訂閱狀態並以 `BASE_DATA_HASH` 偵測雲端新版與本機草稿分歧（搭 `DataConflictModal` 三選一安全處理）；存檔／匯入接入 `core/dataLint` 與儲存錯誤回傳；`githubSync.ts` 加入遠端 blob SHA 衝突檢查；工作台加入 `calculatorDb` 覆寫提醒與一鍵切換即時食譜樹；新增 `sandboxStorage.ts` 單一 `v2` 原子存檔與斷線清理；單元測試、1,386 指紋（0 變更）與 `npm run build` 全過。詳細決策見 `docs/CHANGELOG.md` 與 `docs/OVERHAUL_PLAN.md`。

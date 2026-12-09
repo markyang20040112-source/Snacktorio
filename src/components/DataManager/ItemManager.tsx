@@ -5,6 +5,7 @@ import { SearchableSelect, SelectOptionGroup } from '../Common/SearchableSelect'
 import { ItemIcon } from '../Common/ItemIcon';
 import { IconUploader } from '../Common/IconUploader';
 import { useFeedback } from '../Common/FeedbackProvider';
+import { normalizeEmptyToNull, normalizeAttributes } from '../../core/dataNormalize';
 
 interface ItemManagerProps {
   items: Item[];
@@ -108,7 +109,9 @@ export const ItemManager: React.FC<ItemManagerProps> = ({
     ];
 
     const knownVals = new Set([...machineOptions.map(m => m.value), ...naturalOptions.map(n => n.value)]);
-    const customExisting = Array.from(new Set(items.map(it => it.source?.trim()).filter(Boolean)))
+    const customExisting = Array.from(
+      new Set(items.map(it => it.source?.trim()).filter((s): s is string => Boolean(s)))
+    )
       .filter(s => !knownVals.has(s))
       .map(s => ({ value: s, label: s }));
 
@@ -141,8 +144,8 @@ export const ItemManager: React.FC<ItemManagerProps> = ({
   const filtered = items.filter(it => {
     const isFluid = isItemFluid(it);
     const matchesSearch = it.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          it.source.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          (it.attributes || '').toLowerCase().includes(searchTerm.toLowerCase());
+                          (it.source || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          (it.attributes || []).join(' ').toLowerCase().includes(searchTerm.toLowerCase());
     const matchesIsland = islandFilter === 'ALL' || it.island === islandFilter;
     const matchesType = typeFilter === 'ALL' || 
                         (typeFilter === 'liquid' && isFluid) || 
@@ -152,7 +155,11 @@ export const ItemManager: React.FC<ItemManagerProps> = ({
 
   const handleEdit = (it: Item) => {
     const isFluid = isItemFluid(it);
-    setEditingItem({ ...it, isFluid });
+    setEditingItem({
+      ...it,
+      attributes: normalizeAttributes(it.attributes),
+      isFluid
+    });
     setIsRenaming(false);
     setRenameDraft(it.name);
 
@@ -161,9 +168,10 @@ export const ItemManager: React.FC<ItemManagerProps> = ({
     setCustomIslandInput(isKnownIsland ? '' : it.island);
 
     const flatKnown = sourceGroups.flatMap(g => g.options.map(o => o.value)).filter(v => v !== '__CUSTOM__');
-    const isKnownSource = flatKnown.includes(it.source);
+    const srcVal = it.source || '';
+    const isKnownSource = flatKnown.includes(srcVal);
     setIsCustomSource(!isKnownSource);
-    setCustomSourceInput(isKnownSource ? '' : it.source);
+    setCustomSourceInput(isKnownSource ? '' : srcVal);
 
     setIsNew(false);
   };
@@ -176,9 +184,9 @@ export const ItemManager: React.FC<ItemManagerProps> = ({
       isFluid: false,
       isPerishable: false,
       spoilTime: null,
-      spoilProduct: '',
-      attributes: '',
-      notes: '',
+      spoilProduct: null,
+      attributes: [],
+      notes: null,
       icon: undefined
     });
     setIsCustomIsland(false);
@@ -230,10 +238,10 @@ export const ItemManager: React.FC<ItemManagerProps> = ({
 
   const toggleAttribute = (tag: string) => {
     if (!editingItem) return;
-    const current = (editingItem.attributes || '').split(/[,/，、 ]/).map(s => s.trim()).filter(Boolean);
+    const current = normalizeAttributes(editingItem.attributes);
     const has = current.includes(tag);
     const updated = has ? current.filter(t => t !== tag) : [...current, tag];
-    setEditingItem({ ...editingItem, attributes: updated.join('/') });
+    setEditingItem({ ...editingItem, attributes: updated });
   };
 
   const handleSaveModal = (e: React.FormEvent) => {
@@ -241,15 +249,21 @@ export const ItemManager: React.FC<ItemManagerProps> = ({
     if (!editingItem || !editingItem.name.trim()) return;
 
     const finalIsland = (isCustomIsland ? customIslandInput.trim() : editingItem.island?.trim()) || '常規物資';
-    const finalSource = (isCustomSource ? customSourceInput.trim() : editingItem.source?.trim()) || '收割機';
+    const finalSource = normalizeEmptyToNull(isCustomSource ? customSourceInput : editingItem.source) || '收割機';
 
     const itemToSave: Item = {
       ...editingItem,
       name: editingItem.name.trim(),
       island: finalIsland,
       source: finalSource,
-      isFluid: !!editingItem.isFluid
+      spoilProduct: normalizeEmptyToNull(editingItem.spoilProduct),
+      attributes: normalizeAttributes(editingItem.attributes),
+      notes: normalizeEmptyToNull(editingItem.notes),
+      ...(editingItem.isFluid ? { isFluid: true } : {}),
     };
+    if (!editingItem.isFluid) {
+      delete itemToSave.isFluid;
+    }
 
     if (isNew) {
       if (items.some(it => it.name === itemToSave.name)) {
@@ -356,7 +370,7 @@ export const ItemManager: React.FC<ItemManagerProps> = ({
                       )}
                     </td>
                     <td className="py-3 px-4 text-xs text-amber-300 whitespace-nowrap">
-                      {it.source}
+                      {it.source || '-'}
                     </td>
                     <td className="py-3 px-4 text-xs whitespace-nowrap">
                       {it.isPerishable ? (
@@ -368,11 +382,11 @@ export const ItemManager: React.FC<ItemManagerProps> = ({
                       )}
                     </td>
                     <td className="py-3 px-4 text-xs">
-                      {it.attributes ? (
+                      {it.attributes && it.attributes.length > 0 ? (
                         <div className="flex flex-wrap gap-1">
-                          {it.attributes.split(/[/,，、 ]/).filter(Boolean).map((t, tIdx) => (
+                          {it.attributes.map((t, tIdx) => (
                             <span
-                              key={tIdx}
+                              key={`${t}-${tIdx}`}
                               className={`px-1.5 py-0.5 rounded text-[11px] font-medium border ${
                                 t.includes('過敏') || t.includes('凝固') || t.includes('中毒')
                                   ? 'bg-red-500/20 border-red-500/40 text-red-300'
@@ -387,7 +401,7 @@ export const ItemManager: React.FC<ItemManagerProps> = ({
                         <span className="text-slate-500">-</span>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-xs text-slate-400 max-w-xs truncate" title={it.notes}>
+                    <td className="py-3 px-4 text-xs text-slate-400 max-w-xs truncate" title={it.notes || ''}>
                       {it.notes || '-'}
                     </td>
                     <td className="py-3 px-4 text-center">
@@ -569,7 +583,7 @@ export const ItemManager: React.FC<ItemManagerProps> = ({
                 {!isCustomSource ? (
                   <SearchableSelect
                     groups={sourceGroups}
-                    value={editingItem.source}
+                    value={editingItem.source || ''}
                     onChange={handleSourceSelect}
                     placeholder="搜尋或選擇採集設備、熟成途徑..."
                     size="sm"
@@ -675,7 +689,7 @@ export const ItemManager: React.FC<ItemManagerProps> = ({
                 </label>
                 <div className="flex flex-wrap gap-1.5 mb-2">
                   {COMMON_TAGS.map(tag => {
-                    const active = (editingItem.attributes || '').includes(tag);
+                    const active = (editingItem.attributes || []).includes(tag);
                     return (
                       <button
                         type="button"
@@ -694,9 +708,12 @@ export const ItemManager: React.FC<ItemManagerProps> = ({
                 </div>
                 <input
                   type="text"
-                  placeholder="自訂生化屬性標籤 (以 / 隔開)..."
-                  value={editingItem.attributes || ''}
-                  onChange={(e) => setEditingItem({ ...editingItem, attributes: e.target.value })}
+                  placeholder="自訂生化屬性標籤 (以逗號或頓號隔開)..."
+                  value={(editingItem.attributes || []).join('、')}
+                  onChange={(e) => setEditingItem({
+                    ...editingItem,
+                    attributes: e.target.value.split(/[,，、/]/).map(s => s.trim()).filter(Boolean)
+                  })}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-amber-500"
                 />
               </div>

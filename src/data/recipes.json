@@ -17,10 +17,6 @@
       {
         "name": "日桂葉",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -41,14 +37,6 @@
       {
         "name": "日桂葉",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -73,10 +61,6 @@
       {
         "name": "日桂葉",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -97,14 +81,6 @@
       {
         "name": "史萊姆肉餡",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -125,14 +101,6 @@
       {
         "name": "日桂葉",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -143,7 +111,7 @@
     "island": "波莫拉 (Pomora)",
     "name": "塔瑪茄炒蛋",
     "machine": "自動廚師機",
-    "fluidType": "無",
+    "fluidType": null,
     "fluidRate": 0,
     "inputs": [
       {
@@ -157,10 +125,6 @@
       {
         "name": "豆肉蔻",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -181,14 +145,6 @@
       {
         "name": "鹽",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -209,14 +165,6 @@
       {
         "name": "日桂葉",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -241,10 +189,6 @@
       {
         "name": "豆肉蔻",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -265,14 +209,6 @@
       {
         "name": "鹽",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -283,7 +219,7 @@
     "island": "波莫拉 (Pomora)",
     "name": "惡臭農場蛋",
     "machine": "自動廚師機",
-    "fluidType": "無",
+    "fluidType": null,
     "fluidRate": 0,
     "inputs": [
       {
@@ -339,7 +275,7 @@
     "island": "波莫拉 (Pomora)",
     "name": "食屍鬼鮮莎莎",
     "machine": "自動廚師機",
-    "fluidType": "無",
+    "fluidType": null,
     "fluidRate": 0,
     "inputs": [
       {
@@ -353,10 +289,6 @@
       {
         "name": "日桂葉",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -377,14 +309,6 @@
       {
         "name": "日桂葉",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -405,14 +329,6 @@
       {
         "name": "豆肉蔻",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -433,14 +349,6 @@
       {
         "name": "日桂葉",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -461,14 +369,6 @@
       {
         "name": "小蒜",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -493,10 +393,6 @@
       {
         "name": "土豆",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -507,7 +403,7 @@
     "island": "克洛文納 (Clovina)",
     "name": "墳墓茄包",
     "machine": "自動廚師機",
-    "fluidType": "無",
+    "fluidType": null,
     "fluidRate": 0,
     "inputs": [
       {
@@ -545,14 +441,6 @@
       {
         "name": "塔瑪茄泥",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -563,7 +451,7 @@
     "island": "克洛文納 (Clovina)",
     "name": "爛蛋約翰",
     "machine": "自動廚師機",
-    "fluidType": "無",
+    "fluidType": null,
     "fluidRate": 0,
     "inputs": [
       {
@@ -601,14 +489,6 @@
       {
         "name": "中等熟成奶酪",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -675,7 +555,7 @@
     "island": "克洛文納 (Clovina)",
     "name": "奶酪飛濺盤",
     "machine": "自動廚師機",
-    "fluidType": "無",
+    "fluidType": null,
     "fluidRate": 0,
     "inputs": [
       {
@@ -731,7 +611,7 @@
     "island": "克洛文納 (Clovina)",
     "name": "殺戮芝士麵",
     "machine": "自動廚師機",
-    "fluidType": "無",
+    "fluidType": null,
     "fluidRate": 0,
     "inputs": [
       {
@@ -769,14 +649,6 @@
       {
         "name": "麵包糠",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -815,7 +687,7 @@
     "island": "克洛文納 (Clovina)",
     "name": "罪人炒飯",
     "machine": "自動廚師機",
-    "fluidType": "無",
+    "fluidType": null,
     "fluidRate": 0,
     "inputs": [
       {
@@ -829,10 +701,6 @@
       {
         "name": "香豆蔻",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -857,10 +725,6 @@
       {
         "name": "麵包糠",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -909,14 +773,6 @@
       {
         "name": "芝士碎",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -927,7 +783,7 @@
     "island": "克洛文納 (Clovina)",
     "name": "痛擊漢堡",
     "machine": "自動廚師機",
-    "fluidType": "無",
+    "fluidType": null,
     "fluidRate": 0,
     "inputs": [
       {
@@ -1077,14 +933,6 @@
       {
         "name": "E127",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -1105,14 +953,6 @@
       {
         "name": "綠色史萊姆",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,
@@ -1137,10 +977,6 @@
       {
         "name": "魔鬼椒",
         "count": 1
-      },
-      {
-        "name": "無",
-        "count": 0
       }
     ],
     "cycleTime": 5,

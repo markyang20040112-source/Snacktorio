@@ -231,7 +231,9 @@ export function buildHarvesterNode(params: {
   }
 
   const mach = machineSpec(machName, machines);
-  const outRate = Number((outCount / cycleTime).toFixed(3));
+  const outRate = rawMach === '物質操縱機'
+    ? Number(((mach.outputRate && mach.outputRate > 0 ? mach.outputRate : 0.2) * (outCount === 2 ? 2 : 1)).toFixed(3))
+    : Number((mach.outputRate && mach.outputRate > 0 ? mach.outputRate : outCount / cycleTime).toFixed(3));
 
   return makeNode({
     id,
@@ -262,52 +264,58 @@ export function buildInfrastructureNode(params: {
 
   if (type === 'generator') {
     const furnaceSpec = machineSpec('虛空熔爐', machines);
+    const regPower = furnaceSpec.powerOutput ?? 4.0;
+    const ocPower = furnaceSpec.overclockPowerOutput ?? 16.0;
+    const regFuel = furnaceSpec.fuelRate ?? 0.1;
+    const ocFuel = furnaceSpec.overclockFuelRate ?? regFuel;
     return makeNode({
       id,
       type: 'generator',
-      title: subtype === 'overclock' ? '虛空熔爐 (超頻發電 16 FV/s)' : '虛空熔爐 (常規發電 4 FV/s)',
+      title: subtype === 'overclock' ? `虛空熔爐 (超頻發電 ${ocPower} FV/s)` : `虛空熔爐 (常規發電 ${regPower} FV/s)`,
       machineName: '虛空熔爐',
       powerMode: subtype === 'overclock' ? 'overclock' : 'regular',
       x: -pan.x + 350,
       y: -pan.y + 200,
       baseCycleTime: 10,
       baseOutputCount: 1,
-      basePowerConsumption: subtype === 'overclock' ? 16.0 : 4.0,
+      basePowerConsumption: subtype === 'overclock' ? ocPower : regPower,
       baseGoblins: furnaceSpec.goblins,
       inputs: subtype === 'overclock'
         ? [
-            { id: 'in-coal', name: '煤炭', type: 'solid', rateRequired: 0.1 },
-            { id: 'in-sludge', name: '虛空汙泥', type: 'solid', rateRequired: 0.1 }
+            { id: 'in-coal', name: '煤炭', type: 'solid', rateRequired: ocFuel },
+            { id: 'in-sludge', name: '虛空汙泥', type: 'solid', rateRequired: ocFuel }
           ]
-        : [{ id: 'in-coal', name: '煤炭', type: 'solid', rateRequired: 0.1 }],
+        : [{ id: 'in-coal', name: '煤炭', type: 'solid', rateRequired: regFuel }],
       outputs: []
     });
   }
 
   if (type === 'pump') {
     const pumpSpec = machineSpec('虛空泵機', machines);
+    const regPumpRate = pumpSpec.outputRate ?? 2.0;
+    const ocPumpSludge = pumpSpec.overclockFuelRate ?? 0.2;
     const isGeneric = subtype === 'generic' || !subtype;
     const fluidName = isGeneric ? '通用流體' : subtype;
     const inputs: PortDefinition[] = [];
     if (isGeneric) {
-      inputs.push({ id: 'in-fluid', name: '原位轉化液/環境池', type: 'fluid', rateRequired: 2.0 });
+      inputs.push({ id: 'in-fluid', name: '原位轉化液/環境池', type: 'fluid', rateRequired: regPumpRate });
     }
-    inputs.push({ id: 'in-sludge', name: '虛空汙泥 (超頻)', type: 'solid', rateRequired: 0.2 });
+    inputs.push({ id: 'in-sludge', name: '虛空汙泥 (超頻)', type: 'solid', rateRequired: ocPumpSludge });
 
     return makeNode({
       id,
       type: 'pump',
-      title: isGeneric ? '通用抽取泵機 (待接液源)' : `${fluidName}抽取泵機 (常規 2 fl/s)`,
+      title: isGeneric ? '通用抽取泵機 (待接液源)' : `${fluidName}抽取泵機 (常規 ${regPumpRate} fl/s)`,
       machineName: '虛空泵機',
       powerMode: 'regular',
       x: -pan.x + 350,
       y: -pan.y + 200,
       baseCycleTime: 1,
-      baseOutputCount: 2,
+      baseOutputCount: regPumpRate,
       basePowerConsumption: pumpSpec.power,
       baseGoblins: pumpSpec.goblins,
       efficiency: isGeneric ? 0 : 1.0,
-      statusNote: isGeneric ? '⚠️ 待連接原位轉化液或環境池' : '正常運轉中 (常規 2.0 fl/s)',
+      statusNote: isGeneric ? '⚠️ 待連接原位轉化液或環境池' : `正常運轉中 (常規 ${regPumpRate.toFixed(1)} fl/s)`,
       inputs,
       outputs: [{ id: 'out-fluid', name: isGeneric ? '流體' : fluidName, type: 'fluid', rateProvided: isGeneric ? 0 : 2.0 }]
     });

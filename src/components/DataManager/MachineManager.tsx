@@ -4,6 +4,14 @@ import { Plus, Edit2, Trash2, Search, X, Check } from 'lucide-react';
 import { ItemIcon } from '../Common/ItemIcon';
 import { IconUploader } from '../Common/IconUploader';
 import { useFeedback } from '../Common/FeedbackProvider';
+import { normalizeEmptyToNull } from '../../core/dataNormalize';
+
+const parseOptNum = (val: string): number | null => {
+  const trimmed = val.trim();
+  if (!trimmed) return null;
+  const n = parseFloat(trimmed);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+};
 
 interface MachineManagerProps {
   machines: Machine[];
@@ -43,10 +51,11 @@ export const MachineManager: React.FC<MachineManagerProps> = ({
       name: '',
       goblins: 1,
       power: 1.0,
-      fluidType: '無',
+      fluidType: null,
       fluidRate: 0.0,
-      baseRate: '0.2',
-      notes: ''
+      baseRate: '0.2 個/秒',
+      outputRate: 0.2,
+      notes: null
     });
     setIsNew(true);
   };
@@ -64,14 +73,22 @@ export const MachineManager: React.FC<MachineManagerProps> = ({
     e.preventDefault();
     if (!editingMachine || !editingMachine.name.trim()) return;
 
+    const toSave: Machine = {
+      ...editingMachine,
+      name: editingMachine.name.trim(),
+      fluidType: normalizeEmptyToNull(editingMachine.fluidType),
+      baseRate: normalizeEmptyToNull(editingMachine.baseRate),
+      notes: normalizeEmptyToNull(editingMachine.notes),
+    };
+
     if (isNew) {
-      if (machines.some(m => m.name === editingMachine.name)) {
+      if (machines.some(m => m.name === toSave.name)) {
         toast('已有相同名稱之設備！', 'warning');
         return;
       }
-      onSave([...machines, editingMachine]);
+      onSave([...machines, toSave]);
     } else {
-      onSave(machines.map(m => m.name === editingMachine.name ? editingMachine : m));
+      onSave(machines.map(m => m.name === toSave.name ? toSave : m));
     }
     setEditingMachine(null);
   };
@@ -110,6 +127,7 @@ export const MachineManager: React.FC<MachineManagerProps> = ({
                 <th className="py-3 px-4">機器名稱</th>
                 <th className="py-3 px-4 text-right">妖精需求</th>
                 <th className="py-3 px-4 text-right">運轉電力 (FV/s)</th>
+                <th className="py-3 px-4 text-right">結構化效率</th>
                 <th className="py-3 px-4">支援流體</th>
                 <th className="py-3 px-4 text-right">流體率 (fl/s)</th>
                 <th className="py-3 px-4">特殊機制說明</th>
@@ -134,13 +152,25 @@ export const MachineManager: React.FC<MachineManagerProps> = ({
                   <td className="py-3 px-4 text-right font-mono text-amber-400">
                     {m.power}
                   </td>
+                  <td className="py-3 px-4 text-right font-mono text-xs text-cyan-200 whitespace-nowrap">
+                    {m.powerOutput != null ? (
+                      <span>{m.powerOutput}/{m.overclockPowerOutput ?? m.powerOutput} FV/s</span>
+                    ) : m.outputRate != null ? (
+                      <span>
+                        {m.outputRate}/s
+                        {m.overclockOutputRate != null ? ` (超頻 ${m.overclockOutputRate}/s)` : ''}
+                      </span>
+                    ) : (
+                      <span className="text-slate-600">-</span>
+                    )}
+                  </td>
                   <td className="py-3 px-4 text-xs text-cyan-300">
-                    {m.fluidType}
+                    {m.fluidType || '-'}
                   </td>
                   <td className="py-3 px-4 text-right font-mono text-cyan-400">
                     {m.fluidRate}
                   </td>
-                  <td className="py-3 px-4 text-xs text-slate-400 max-w-xs truncate" title={m.notes}>
+                  <td className="py-3 px-4 text-xs text-slate-400 max-w-xs truncate" title={m.notes || ''}>
                     {m.notes || '-'}
                   </td>
                   <td className="py-3 px-4 text-center">
@@ -290,8 +320,8 @@ export const MachineManager: React.FC<MachineManagerProps> = ({
                   <label className="block text-xs font-semibold text-slate-400 mb-1">支援液體種類</label>
                   <input
                     type="text"
-                    placeholder="無、水、油、虛空、醬汁..."
-                    value={editingMachine.fluidType}
+                    placeholder="水、油、虛空、醬汁（留空為無）..."
+                    value={editingMachine.fluidType || ''}
                     onChange={(e) => setEditingMachine({ ...editingMachine, fluidType: e.target.value })}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
                   />
@@ -310,12 +340,93 @@ export const MachineManager: React.FC<MachineManagerProps> = ({
                 </div>
               </div>
 
+              <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-cyan-300">⚙️ 計算機與沙盒連動效率設定</span>
+                  <span className="text-[11px] text-slate-400">修改後即時重算全站機台與電網</span>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">基礎產率 (個或 fl / 秒)</label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      placeholder="如 0.2（留空不適用）"
+                      value={editingMachine.outputRate ?? ''}
+                      onChange={(e) => setEditingMachine({ ...editingMachine, outputRate: parseOptNum(e.target.value) })}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">超頻產率 (泵機專用 fl/s)</label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      placeholder="如 8（留空不適用）"
+                      value={editingMachine.overclockOutputRate ?? ''}
+                      onChange={(e) => setEditingMachine({ ...editingMachine, overclockOutputRate: parseOptNum(e.target.value) })}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">常規發電 (熔爐 FV/s)</label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      placeholder="如 4"
+                      value={editingMachine.powerOutput ?? ''}
+                      onChange={(e) => setEditingMachine({ ...editingMachine, powerOutput: parseOptNum(e.target.value) })}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">超頻發電 (熔爐 FV/s)</label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      placeholder="如 16"
+                      value={editingMachine.overclockPowerOutput ?? ''}
+                      onChange={(e) => setEditingMachine({ ...editingMachine, overclockPowerOutput: parseOptNum(e.target.value) })}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">常規燃料消耗 (/s)</label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      placeholder="如 0.1"
+                      value={editingMachine.fuelRate ?? ''}
+                      onChange={(e) => setEditingMachine({ ...editingMachine, fuelRate: parseOptNum(e.target.value) })}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">超頻燃料／汙泥消耗 (/s)</label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      placeholder="如 0.1 或 0.2"
+                      value={editingMachine.overclockFuelRate ?? ''}
+                      onChange={(e) => setEditingMachine({ ...editingMachine, overclockFuelRate: parseOptNum(e.target.value) })}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-slate-400 mb-1">特殊機制說明</label>
                 <textarea
                   rows={2}
                   placeholder="原位轉化、空載凝結、固定 0.5 fl/s 等特性..."
-                  value={editingMachine.notes}
+                  value={editingMachine.notes || ''}
                   onChange={(e) => setEditingMachine({ ...editingMachine, notes: e.target.value })}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
                 />

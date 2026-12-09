@@ -9,9 +9,9 @@ import { PROCESS_ACTION_VERBS } from './actionVerbs';
 /** 由環境池 + 泵機供應之環境流體（遊戲物理常數，非物品分類） */
 export const ENV_FLUIDS = ['水', '油', '虛空'];
 
-/** fluidType 欄位為「無」或環境流體（無需上游加工工序供應） */
-export function isNoneOrEnvFluid(fluidType: string): boolean {
-  return fluidType === '無' || ENV_FLUIDS.includes(fluidType);
+/** fluidType 欄位為空 / 「無」或環境流體（無需上游加工工序供應） */
+export function isNoneOrEnvFluid(fluidType: string | null | undefined): boolean {
+  return !fluidType || fluidType === '無' || ENV_FLUIDS.includes(fluidType);
 }
 
 /** 底料佔位名稱（非實體物品）：配方中以此表示「接受任意固體作為底料」之輸入端 */
@@ -31,13 +31,31 @@ export function isGenericBaseName(name: string): boolean {
 }
 
 /** 非實體原料輸入：空值、「無」、「無(空載)」與底料佔位名稱（BOM 追溯時一律略過） */
-export function isNonMaterialInput(name: string | undefined): boolean {
+export function isNonMaterialInput(name: string | null | undefined): boolean {
   return !name || name === '無' || name === '無(空載)' || isBasePlaceholder(name);
 }
 
-/** 屬性 / 備註字串是否標示「熾熱」 */
-export function hasScorchingAttr(text: string | undefined): boolean {
-  return Boolean(text && text.includes('熾熱'));
+/** 讀取物品屬性標籤陣列（兼容陣列與舊版字串格式） */
+export function getItemAttributes(item?: Pick<Item, 'attributes'> | { attributes?: string | string[] | null } | null): string[] {
+  const raw = item?.attributes;
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  return String(raw).split(/[,，、]/).map(s => s.trim()).filter(s => Boolean(s) && s !== '無' && s !== '-');
+}
+
+/** 檢查物品屬性標籤是否包含指定關鍵詞 */
+export function hasItemAttribute(
+  item: Pick<Item, 'attributes'> | { attributes?: string | string[] | null } | null | undefined,
+  keyword: string
+): boolean {
+  return getItemAttributes(item).some(attr => attr.includes(keyword));
+}
+
+/** 屬性 / 備註字串或標籤陣列是否標示「熾熱」 */
+export function hasScorchingAttr(text: string | readonly string[] | null | undefined): boolean {
+  if (!text) return false;
+  if (Array.isArray(text)) return text.some(t => t.includes('熾熱'));
+  return typeof text === 'string' && text.includes('熾熱');
 }
 
 /**
@@ -84,17 +102,33 @@ export function perishableItems(items: Item[]): Item[] {
 }
 
 /**
- * 從 machines.json 讀取指定機台之標準耗電與哥布林配置（單一事實來源）
+ * 從 machines.json 讀取指定機台之標準耗電、哥布林與結構化效率規格（單一事實來源）
  */
 export function machineSpec(
   name: string,
   machines: readonly Machine[]
-): { name: string; power: number; goblins: number } {
+): {
+  name: string;
+  power: number;
+  goblins: number;
+  outputRate?: number | null;
+  overclockOutputRate?: number | null;
+  powerOutput?: number | null;
+  overclockPowerOutput?: number | null;
+  fuelRate?: number | null;
+  overclockFuelRate?: number | null;
+} {
   const found = machines.find(m => m.name === name);
   return {
     name: found?.name ?? name,
     power: found?.power ?? 1.0,
-    goblins: found?.goblins ?? 1
+    goblins: found?.goblins ?? 1,
+    outputRate: found?.outputRate,
+    overclockOutputRate: found?.overclockOutputRate,
+    powerOutput: found?.powerOutput,
+    overclockPowerOutput: found?.overclockPowerOutput,
+    fuelRate: found?.fuelRate,
+    overclockFuelRate: found?.overclockFuelRate,
   };
 }
 

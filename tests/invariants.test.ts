@@ -36,6 +36,13 @@ import { sanitizeSandboxConnections } from '../src/services/sandboxStorage';
 import { makeNode } from '../src/core/sandbox/sandboxNodeUtils';
 import { estimateNodeBounds, getNodePortCoordinates, SANDBOX_NODE_WIDTH } from '../src/core/sandbox/sandboxGeometry';
 import { findEntityReferences, renameEntityCascade } from '../src/core/referenceGuard';
+import {
+  normalizeItems,
+  normalizeMachines,
+  normalizeIntermediateRecipes,
+  normalizeRecipes,
+} from '../src/core/dataNormalize';
+import { getMultiSourceMap, getDishMultiSources, resolveIntermediateRecipe } from '../src/core/sourceOptions';
 import type { Item, Machine, IntermediateRecipe, Recipe } from '../src/types';
 
 const dataDir = join(import.meta.dirname, '..', 'src', 'data');
@@ -195,15 +202,15 @@ describe('core/dataLint', () => {
   it('catches missing references, duplicate names, and terminal dish icons', () => {
     const res = runDataLint({
       items: [
-        { island: 'test', name: '甲', source: '收割機', isPerishable: false, spoilTime: null, spoilProduct: '不存在物', attributes: '無', notes: '' },
-        { island: 'test', name: '甲', source: '收割機', isPerishable: false, spoilTime: null, spoilProduct: '無', attributes: '無', notes: '' },
+        { island: 'test', name: '甲', source: '收割機', isPerishable: false, spoilTime: null, spoilProduct: '不存在物', attributes: [], notes: null },
+        { island: 'test', name: '甲', source: '收割機', isPerishable: false, spoilTime: null, spoilProduct: null, attributes: [], notes: null },
       ],
       machines: [
-        { category: '加工', name: '機台A', goblins: 1, power: 1, fluidType: '無', fluidRate: 0, baseRate: '0.2', notes: '' },
+        { category: '加工', name: '機台A', goblins: 1, power: 1, fluidType: null, fluidRate: 0, baseRate: '0.2', notes: null },
       ],
       intermediate: [],
       recipes: [
-        { island: 'test', name: '終端菜', machine: '機台A', fluidType: '無', fluidRate: 0, inputs: [{ name: '甲', count: 1 }], cycleTime: 5, outputCount: 1, notes: '' },
+        { island: 'test', name: '終端菜', machine: '機台A', fluidType: null, fluidRate: 0, inputs: [{ name: '甲', count: 1 }], cycleTime: 5, outputCount: 1, notes: null },
       ],
       itemIcons: { '終端菜': 'fake.png' },
     });
@@ -213,7 +220,7 @@ describe('core/dataLint', () => {
     assert.ok(res.issues.some(m => m.includes('終端料理')));
   });
 
-  it('validates actual src/data JSON files cleanly with only known issues', () => {
+  it('validates actual src/data JSON files cleanly with zero issues', () => {
     const res = runDataLint({
       items,
       machines,
@@ -224,9 +231,7 @@ describe('core/dataLint', () => {
       iconAliases: baseline.iconAliases || [],
     });
     assert.ok(res.allNames.length >= 180);
-    // 已知唯一問題為 冰塊 -> 糊糊，除此之外應無結構性引用錯誤
-    const unexpected = res.issues.filter(msg => !msg.includes('糊糊'));
-    assert.deepEqual(unexpected, []);
+    assert.deepEqual(res.issues, []);
   });
 });
 
@@ -383,14 +388,14 @@ describe('Phase 4 accuracy, diamond DAG surplus & dataLint', () => {
   it('catches >=6-digit truncated decimals in dataLint', () => {
     const res = runDataLint({
       items: [
-        { island: 't', name: '甲', source: '收割機', isPerishable: false, spoilTime: null, spoilProduct: '無', attributes: '無', notes: '' },
+        { island: 't', name: '甲', source: '收割機', isPerishable: false, spoilTime: null, spoilProduct: null, attributes: [], notes: null },
       ],
       machines: [
-        { category: '加工', name: '機A', goblins: 1, power: 1, fluidType: '無', fluidRate: 0, baseRate: '0.2', notes: '' },
+        { category: '加工', name: '機A', goblins: 1, power: 1, fluidType: null, fluidRate: 0, baseRate: '0.2', notes: null },
       ],
       intermediate: [],
       recipes: [
-        { island: 't', name: '菜A', machine: '機A', fluidType: '無', fluidRate: 0, inputs: [{ name: '甲', count: 1 }], cycleTime: 5, outputCount: 1, notes: '' },
+        { island: 't', name: '菜A', machine: '機A', fluidType: null, fluidRate: 0, inputs: [{ name: '甲', count: 1 }], cycleTime: 5, outputCount: 1, notes: null },
       ],
       calculatorDb: {
         processes: [
@@ -464,11 +469,11 @@ describe('Phase 5 sandboxGeometry & referenceGuard (UI-OPT-1)', () => {
   it('finds all references and safely cascades renames without mutating originals', () => {
     const mockDataset = {
       machines: [
-        { category: '轉化烹調', name: '舊烤爐', goblins: 1, power: 1, fluidType: '無', fluidRate: 0, baseRate: '0.2', notes: '' },
+        { category: '轉化烹調', name: '舊烤爐', goblins: 1, power: 1, fluidType: null, fluidRate: 0, baseRate: '0.2', notes: null },
       ],
       items: [
-        { island: 't', name: '舊食材', source: '舊烤爐', isPerishable: false, spoilTime: null, spoilProduct: '舊產物', attributes: '無', notes: '' },
-        { island: 't', name: '舊產物', source: '收割機', isPerishable: false, spoilTime: null, spoilProduct: '無', attributes: '無', notes: '' },
+        { island: 't', name: '舊食材', source: '舊烤爐', isPerishable: false, spoilTime: null, spoilProduct: '舊產物', attributes: [], notes: null },
+        { island: 't', name: '舊產物', source: '收割機', isPerishable: false, spoilTime: null, spoilProduct: null, attributes: [], notes: null },
       ],
       intermediate: [
         { name: '舊中間物', machine: '舊烤爐', fluidType: '舊食材', fluidRate: 0.5, inputs: [{ name: '舊食材', count: 1 }], cycleTime: 5, outputCount: 1 },
@@ -505,5 +510,82 @@ describe('Phase 5 sandboxGeometry & referenceGuard (UI-OPT-1)', () => {
     assert.equal(machRenamed.intermediate[0].machine, '新烤爐');
     assert.equal(machRenamed.calcProcesses[0].machine, '新烤爐');
     assert.equal(machRenamed.updatedRefsCount, 3);
+  });
+});
+
+describe('Phase 6A dataNormalize, sourceOptions & machine rates', () => {
+  it('normalizes legacy empty sentinels, null fields, and attributes arrays cleanly', () => {
+    const normItems = normalizeItems([
+      { island: '島', name: 'A', source: '', isPerishable: false, spoilTime: null, spoilProduct: '-', attributes: '熾熱、氣味刺鼻', notes: '' },
+      { island: '島', name: 'B', source: '收割機', isPerishable: false, spoilTime: null, spoilProduct: '無', attributes: '無', notes: '-' },
+    ]);
+    assert.equal(normItems[0].source, null);
+    assert.equal(normItems[0].spoilProduct, null);
+    assert.equal(normItems[0].notes, null);
+    assert.deepEqual(normItems[0].attributes, ['熾熱', '氣味刺鼻']);
+    assert.deepEqual(normItems[1].attributes, []);
+
+    const normMach = normalizeMachines([
+      { category: '加工', name: 'M', goblins: 1, power: 1, fluidType: '無', fluidRate: 0, baseRate: '-', notes: '' },
+    ]);
+    assert.equal(normMach[0].fluidType, null);
+    assert.equal(normMach[0].baseRate, null);
+    assert.equal(normMach[0].notes, null);
+
+    const normInter = normalizeIntermediateRecipes([
+      { name: 'I', machine: 'M', fluidType: '無', fluidRate: 0, inputs: [{ name: 'A', count: 1 }, { name: '無', count: 0 }], cycleTime: 5, outputCount: 1, notes: '' },
+    ]);
+    assert.equal(normInter[0].fluidType, null);
+    assert.equal(normInter[0].inputs.length, 1);
+
+    const normRec = normalizeRecipes([
+      { island: '島', name: 'R', machine: '自動廚師機', fluidType: '無', fluidRate: 0, inputs: [{ name: 'I', count: 1 }, { name: '無', count: 0 }], cycleTime: 5, outputCount: 1, notes: '' },
+    ]);
+    assert.equal(normRec[0].fluidType, null);
+    assert.equal(normRec[0].inputs.length, 1);
+  });
+
+  it('detects multi-source intermediate recipes and multi-parent spoilage chains dynamically', () => {
+    const multiMap = getMultiSourceMap(intermediate, items);
+    assert.ok(multiMap.has('義大利麵團'));
+    assert.ok(multiMap.has('青醬'));
+    assert.ok(multiMap.has('塔瑪茄泥'));
+    assert.ok(multiMap.has('酸奶油'));
+    // 酸奶油預設為 蟑螂奶油
+    assert.equal(multiMap.get('酸奶油')?.[0].key, '蟑螂奶油');
+
+    const pizzaSources = getDishMultiSources('惡臭農場蛋', recipes, intermediate, items);
+    assert.ok(pizzaSources.some(s => s.itemName === '塔瑪茄泥'));
+
+    const soupSources = getDishMultiSources('殺手薄餅', recipes, intermediate, items);
+    assert.ok(soupSources.some(s => s.itemName === '酸奶油'));
+
+    const customVariant = resolveIntermediateRecipe('義大利麵團', intermediate, { '義大利麵團': '蛇蛋版' });
+    assert.ok(customVariant?.inputs.some(i => i.name === '蛇蛋'));
+  });
+
+  it('reads pump and furnace rates from machines.json in settlePlantInfrastructure', () => {
+    const customMachines = machines.map(m =>
+      m.name === '虛空熔爐' ? { ...m, powerOutput: 8, overclockPowerOutput: 32 } : m
+    );
+    const baseRes = settlePlantInfrastructure({
+      powerMode: 'regular',
+      waterDemand: 0,
+      oilDemand: 0,
+      processVoid: 0,
+      transformations: [],
+      mainPower: 14,
+      machines,
+    });
+    const customRes = settlePlantInfrastructure({
+      powerMode: 'regular',
+      waterDemand: 0,
+      oilDemand: 0,
+      processVoid: 0,
+      transformations: [],
+      mainPower: 14,
+      machines: customMachines,
+    });
+    assert.ok(customRes.furnaces < baseRes.furnaces);
   });
 });

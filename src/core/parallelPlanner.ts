@@ -1,4 +1,4 @@
-import { Recipe, ProcessNode, FeederStrategy, DownstreamTarget, IntermediateRecipe, CalculationResult, Item, ConsolidatedProcessRecord } from '../types';
+import { Recipe, ProcessNode, FeederStrategy, DownstreamTarget, IntermediateRecipe, CalculationResult, Item, ConsolidatedProcessRecord, Machine } from '../types';
 import { calculateSingleDish, settlePlantInfrastructure, isScorchingDish, getProcessRealSurplusRate, sortProcessesDownstreamToUpstream, computeIntegerRatio } from './solver';
 import { matchParallelByproductFeeders, isBaseConsumerProcess } from './solver/byproductMatching';
 import { dataService } from '../services/dataService';
@@ -14,6 +14,7 @@ export interface PlannedDish {
   dishName: string;
   rateMin: number; // dishes/min (e.g. 12 份/分 = 0.2 份/秒)
   isAutoAdded?: boolean;
+  sourceOverrides?: Record<string, string>;
 }
 
 type PowerMode = 'regular' | 'overclock';
@@ -25,7 +26,8 @@ function consolidatePlan(
   powerMode: PowerMode,
   feederStrategy: FeederStrategy,
   intermediateRecipes: IntermediateRecipe[],
-  items: Item[] = dataService.getItems()
+  items: Item[] = dataService.getItems(),
+  machines: Machine[] = dataService.getMachines()
 ) {
   // 建立專線工序規範化映射：若同機台、同基礎工序名且流向同一下游設備，則將無專線標籤之工序映射至專線名稱
   const dedicatedNameMap = new Map<string, string>();
@@ -330,7 +332,8 @@ function consolidatePlan(
     oilDemand: totalOilDemand,
     processVoid: totalProcessVoid,
     transformations: allTransformations,
-    mainPower: totalMainPower
+    mainPower: totalMainPower,
+    machines
   });
 
   const baseFeederRow = list.find(r => r.isBaseFeeder);
@@ -381,6 +384,7 @@ export function runParallelPlan(
 ) {
   const items = dataService.getItems();
   const intermediateRecipes = dataService.getIntermediateRecipes();
+  const machines = dataService.getMachines();
 
   // 1. Identify all scorching dishes from user's planned list
   const scorchingDishes = plannedList.filter(p => isScorchingDish(p.dishName, items, recipes));
@@ -400,7 +404,7 @@ export function runParallelPlan(
   // 4. Individual calculation results (rate converted to dishes/s for solver)
   const individualResults: DishResult[] = effectivePlannedList.map(p => ({
     ...p,
-    calc: calculateSingleDish(p.dishName, p.rateMin / 60, powerMode, feederStrategy)
+    calc: calculateSingleDish(p.dishName, p.rateMin / 60, powerMode, feederStrategy, p.sourceOverrides)
   }));
 
   // 5. Combined biochemical warnings across all parallel dishes (deduplicated)
@@ -416,7 +420,7 @@ export function runParallelPlan(
     });
   });
 
-  const consolidated = consolidatePlan(individualResults, effectivePlannedList, powerMode, feederStrategy, intermediateRecipes, items);
+  const consolidated = consolidatePlan(individualResults, effectivePlannedList, powerMode, feederStrategy, intermediateRecipes, items, machines);
 
   return { scorchingDishes, totalScorchingRateMin, effectivePlannedList, individualResults, combinedBiochemicalWarnings, consolidated };
 }

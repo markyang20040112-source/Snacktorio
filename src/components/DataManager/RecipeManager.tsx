@@ -4,6 +4,8 @@ import { SearchableSelect, SelectOptionGroup } from '../Common/SearchableSelect'
 import { Plus, Edit2, Trash2, Search, X, Check } from 'lucide-react';
 import { ItemIcon } from '../Common/ItemIcon';
 import { useFeedback } from '../Common/FeedbackProvider';
+import { normalizeEmptyToNull, normalizeRecipeInputs } from '../../core/dataNormalize';
+import { SourceOverridesEditor } from './SourceOverridesEditor';
 
 interface RecipeManagerProps {
   recipes: Recipe[];
@@ -267,12 +269,12 @@ export const RecipeManager: React.FC<RecipeManagerProps> = ({
       island: defaultIsland,
       name: '',
       machine: '自動廚師機',
-      fluidType: '無',
+      fluidType: null,
       fluidRate: 0.0,
       inputs: [{ name: defaultItem, count: 1 }],
       cycleTime: 5,
       outputCount: 1,
-      notes: ''
+      notes: null
     });
     setIsNew(true);
     setIsCustomIsland(false);
@@ -317,18 +319,16 @@ export const RecipeManager: React.FC<RecipeManagerProps> = ({
       return;
     }
 
-    let finalFluid = editingRecipe.fluidType;
+    let finalFluid = normalizeEmptyToNull(editingRecipe.fluidType);
     if (isCustomFluid) {
-      finalFluid = customFluidInput.trim() || '無';
+      finalFluid = normalizeEmptyToNull(customFluidInput);
     }
 
-    const finalRate = (finalFluid && finalFluid !== '無') ? 1.0 : 0.0;
-
-    // Pad inputs to 4 slots with { name: '無', count: 0 } to preserve exact recipe schema
-    const cleanInputs = editingRecipe.inputs.filter(inp => inp.name && inp.name.trim() !== '' && inp.name !== '無');
-    while (cleanInputs.length < 4) {
-      cleanInputs.push({ name: '無', count: 0 });
-    }
+    const finalRate = finalFluid ? 1.0 : 0.0;
+    const cleanInputs = normalizeRecipeInputs(editingRecipe.inputs);
+    const cleanOverrides = editingRecipe.sourceOverrides && Object.keys(editingRecipe.sourceOverrides).length > 0
+      ? editingRecipe.sourceOverrides
+      : undefined;
 
     const toSave: Recipe = {
       ...editingRecipe,
@@ -336,8 +336,13 @@ export const RecipeManager: React.FC<RecipeManagerProps> = ({
       island: finalIsland,
       fluidType: finalFluid,
       fluidRate: finalRate,
-      inputs: cleanInputs
+      inputs: cleanInputs,
+      notes: normalizeEmptyToNull(editingRecipe.notes),
+      ...(cleanOverrides ? { sourceOverrides: cleanOverrides } : {}),
     };
+    if (!cleanOverrides) {
+      delete toSave.sourceOverrides;
+    }
 
     if (isNew) {
       if (recipes.some(r => r.name === toSave.name)) {
@@ -424,7 +429,7 @@ export const RecipeManager: React.FC<RecipeManagerProps> = ({
                     </div>
                   </td>
                   <td className="py-3 px-4 text-xs font-mono whitespace-nowrap">
-                    {r.fluidType !== '無' ? (
+                    {r.fluidType && r.fluidType !== '無' ? (
                       <span className="text-cyan-300 font-bold whitespace-nowrap inline-flex items-center space-x-1.5">
                         <ItemIcon name={r.fluidType} size="xs" showBorder={false} />
                         <span>{r.fluidType}</span>
@@ -437,7 +442,7 @@ export const RecipeManager: React.FC<RecipeManagerProps> = ({
                   <td className="py-3 px-4 text-right font-mono text-amber-300 font-bold whitespace-nowrap">
                     {Math.round(((r.outputCount || 1) * 60) / (r.cycleTime || 5))} <span className="text-[10px] text-slate-400">份/分</span>
                   </td>
-                  <td className="py-3 px-4 text-xs text-slate-400 max-w-xs truncate" title={r.notes}>
+                  <td className="py-3 px-4 text-xs text-slate-400 max-w-xs truncate" title={r.notes || ''}>
                     {r.notes || '-'}
                   </td>
                   <td className="py-3 px-4 text-center">
@@ -668,7 +673,7 @@ export const RecipeManager: React.FC<RecipeManagerProps> = ({
                           setIsCustomFluid(false);
                           setEditingRecipe({
                             ...editingRecipe,
-                            fluidType: val,
+                            fluidType: val === '無' ? null : val,
                             fluidRate: val !== '無' ? 1.0 : 0.0
                           });
                         }
@@ -708,6 +713,17 @@ export const RecipeManager: React.FC<RecipeManagerProps> = ({
                   </div>
                 </div>
               </div>
+
+              <SourceOverridesEditor
+                dishName={editingRecipe.name}
+                recipes={recipes}
+                intermediate={intermediate}
+                items={items}
+                editingInputs={editingRecipe.inputs}
+                editingFluidType={editingRecipe.fluidType}
+                sourceOverrides={editingRecipe.sourceOverrides}
+                onChange={(nextOverrides) => setEditingRecipe({ ...editingRecipe, sourceOverrides: nextOverrides })}
+              />
 
               <div>
                 <label className="block text-xs font-semibold text-slate-400 mb-1">特殊製程注意事項</label>

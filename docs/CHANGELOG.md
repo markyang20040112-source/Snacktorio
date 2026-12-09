@@ -3,6 +3,14 @@
 > 本檔案收錄自 `PROJECT_STATUS.md` 移出之完整歷史決策紀錄（原文逐字保留，未做任何改寫）。
 > 最新條目置於最上方；新的詳細紀錄請追加於「最新紀錄」區塊頂端，`PROJECT_STATUS.md` 僅保留精簡摘要。
 
+* **2026-12-09｜專案整改 Phase 6A：`糊糊` 補登錄、核心資料庫 Schema 統一、機台效率開放網頁修改、多來源雙層切換（0 警告、1,386 指紋 0 變更）**：
+  - **玩家物理核實定案 (`Q-Data-1/2/3`)**：`酸奶油` 預設走 `蟑螂奶油` 並開放資料庫預設與計算機畫面雙層切換；放置熟成步驟於計算機工序表採用做法 A（警示區提示傳送帶格數，沙盒自動插緩衝節點）；流體平分遵循「平分所得 $\ge$ 實需即可共管」，不夠時預設分組拆專線並附註合流所需台數（將於 Phase 6B 實裝單一配方樹引擎）。
+  - **`糊糊` 補登錄（全庫 0 警告）**：匯入玩家提供之像素圖示至 `public/icons/糊糊.png`，登錄至 `itemIcons.json`（151 筆）與 `items.json`（165 筆：`斯科瓦拉`、`冰塊融化`、`isPerishable: false`），`baseline.json` `knownDataIssues` 清空歸零。
+  - **核心資料庫規範化**：移除 `intermediateRecipes.json`（114 筆）與 `recipes.json`（41 筆）共 155 筆 `{ "name": "無", "count": 0 }` 湊格子哨兵列；全庫空值統一為 `null`；`items.attributes` 轉為結構化陣列 `string[]`；新增 `src/core/dataNormalize.ts` 讓 `dataService` 自動相容舊版 `localStorage` 與匯入檔，`dataLint.ts` 同步加上哨兵列與 `sourceOverrides` 檢核。
+  - **機台效率結構化＋網頁直接編輯**：於 `machines.json` 補上 `outputRate`、`overclockOutputRate`、`powerOutput`、`overclockPowerOutput`、`fuelRate`、`overclockFuelRate`，並串接至 `plantInfrastructure.ts`、`recipeTree.ts`、`solver/index.ts`、`sandboxNodeFactory.ts` 及 `MachineManager.tsx`，修改後即時觸發計算機／並聯／沙盒重算。
+  - **多做法與雙來源雙層切換**：`intermediateRecipes.json` 為 3 組同名替代配方（`義大利麵團`、`青醬`、`塔瑪茄泥`）加上 `variant` 標籤；`recipes.json` 新增選填 `sourceOverrides`，並實作 `src/core/sourceOptions.ts`、`SourceOverridesEditor.tsx` 及 `ParallelPlanner.tsx` 卡片內聯切換器；暫保留 `calculatorDb.json` 供 Phase 6B 逐欄核對。
+  - **驗收**：`tests/invariants.test.ts` 擴充至 29/29 通過、`solver` 1,008 ＋ `sandbox` 378 計算結果 **0 差異**、無新增硬編碼名稱、全檔案 $\le 800$ 行、`npm run check`（0 警告）與 `npm run build` 通過。
+
 * **2026-12-09｜專案整改 Phase 5：沙盒流暢度與 Undo/Redo、統一 Toast／錯誤邊界／程式碼分割、`UI-OPT-1` 與 `UI-OPT-3`**：
   - **沙盒拖曳性能與幾何統一**：
     1. 新增 `src/core/sandbox/sandboxGeometry.ts` 統一計算節點尺寸與端口座標；`sandboxRouting.ts` 抽出整批預計算之 `computeFactoryBounds`；`sandboxPhysics.ts` 改用 `outgoingNodeIds` Set 進行 O(1) 未接線檢查。

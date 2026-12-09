@@ -1,6 +1,8 @@
 import React, { useState, useMemo, useEffect, useDeferredValue } from 'react';
-import { Recipe, FeederStrategy } from '../../types';
+import { Recipe, FeederStrategy, Machine, Item, IntermediateRecipe } from '../../types';
 import { runParallelPlan, PlannedDish } from '../../core/parallelPlanner';
+import { getDishMultiSources } from '../../core/sourceOptions';
+import { dataService } from '../../services/dataService';
 import { SearchableSelect, SelectOptionGroup } from '../Common/SearchableSelect';
 import { ItemIcon } from '../Common/ItemIcon';
 import { FluidStation } from './FluidStation';
@@ -12,6 +14,9 @@ import { Plus, Trash2, ShieldAlert, Flame, Sparkles, Calculator } from 'lucide-r
 
 interface ParallelPlannerProps {
   recipes: Recipe[];
+  machines?: Machine[];
+  items?: Item[];
+  intermediate?: IntermediateRecipe[];
 }
 
 const PLAN_STORAGE_KEY = 'snacktorio_parallel_plan_v1';
@@ -46,7 +51,15 @@ function loadSavedParallelState(recipes: Recipe[]): SavedParallelState {
   }
 }
 
-export const ParallelPlanner: React.FC<ParallelPlannerProps> = ({ recipes }) => {
+export const ParallelPlanner: React.FC<ParallelPlannerProps> = ({
+  recipes,
+  machines,
+  items,
+  intermediate,
+}) => {
+  const effectiveItems = items ?? dataService.getItems();
+  const effectiveIntermediate = intermediate ?? dataService.getIntermediateRecipes();
+  const effectiveMachines = machines ?? dataService.getMachines();
   const [initialState] = useState(() => loadSavedParallelState(recipes));
   const [powerMode, setPowerMode] = useState<'regular' | 'overclock'>(initialState.powerMode);
   const [feederStrategy, setFeederStrategy] = useState<FeederStrategy>(initialState.feederStrategy);
@@ -112,10 +125,10 @@ export const ParallelPlanner: React.FC<ParallelPlannerProps> = ({ recipes }) => 
     }));
   }, [recipes]);
 
-  // 全部運算委派至純運算層 core/parallelPlanner.ts
+  // 全部運算委派至純運算層 core/parallelPlanner.ts（連帶響應機台/食材/中間配方變動）
   const { scorchingDishes, totalScorchingRateMin, effectivePlannedList, individualResults, combinedBiochemicalWarnings, consolidated } = useMemo(
     () => runParallelPlan(deferredPlannedList, powerMode, feederStrategy, recipes),
-    [deferredPlannedList, powerMode, feederStrategy, recipes]
+    [deferredPlannedList, powerMode, feederStrategy, recipes, effectiveMachines, effectiveItems, effectiveIntermediate]
   );
 
   return (
@@ -257,24 +270,63 @@ export const ParallelPlanner: React.FC<ParallelPlannerProps> = ({ recipes }) => 
                   onChange={(e) => updateDish(item.id, { rateMin: parseFloat(e.target.value) || 0 })}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-100 font-mono font-bold focus:outline-none focus:ring-1 focus:ring-amber-500"
                 />
-                <div className="flex space-x-1 shrink-0">
-                  {[12, 24, 36].map(val => (
-                    <button
-                      key={val}
-                      onClick={() => updateDish(item.id, { rateMin: val })}
-                      className={`px-1.5 py-0.5 text-[10px] rounded border transition-all whitespace-nowrap ${
-                        item.rateMin === val
-                          ? 'bg-amber-500/20 border-amber-500 text-amber-300 font-bold'
-                          : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'
-                      }`}
-                    >
-                      {val}
-                    </button>
-                  ))}
+                  <div className="flex space-x-1 shrink-0">
+                    {[12, 24, 36].map(val => (
+                      <button
+                        key={val}
+                        onClick={() => updateDish(item.id, { rateMin: val })}
+                        className={`px-1.5 py-0.5 text-[10px] rounded border transition-all whitespace-nowrap ${
+                          item.rateMin === val
+                            ? 'bg-amber-500/20 border-amber-500 text-amber-300 font-bold'
+                            : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'
+                        }`}
+                      >
+                        {val}
+                      </button>
+                    ))}
+                  </div>
                 </div>
+
+                {(() => {
+                  const dishSources = getDishMultiSources(
+                    item.dishName,
+                    recipes,
+                    effectiveIntermediate,
+                    effectiveItems,
+                    item.sourceOverrides
+                  );
+                  if (dishSources.length === 0) return null;
+                  const savedDefaults = recipes.find(r => r.name === item.dishName)?.sourceOverrides;
+                  return (
+                    <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                      {dishSources.map(({ itemName, options, defaultKey }) => {
+                        const activeKey = item.sourceOverrides?.[itemName] ?? savedDefaults?.[itemName] ?? defaultKey;
+                        return (
+                          <div key={itemName} className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="text-amber-300/90 whitespace-nowrap shrink-0">🔀 {itemName}:</span>
+                            <select
+                              value={activeKey}
+                              aria-label={`${item.dishName} 的 ${itemName} 來源`}
+                              onChange={(e) => {
+                                const nextOverrides = { ...(item.sourceOverrides || {}), [itemName]: e.target.value };
+                                updateDish(item.id, { sourceOverrides: nextOverrides });
+                              }}
+                              className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] text-slate-200 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                            >
+                              {options.map(opt => (
+                                <option key={opt.key} value={opt.key}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
-            </div>
-          ))}
+            ))}
 
           {/* Auto-Added 胃復慘 Card for Scorching Dishes */}
           {totalScorchingRateMin > 0 && !plannedList.some(p => p.dishName === '胃復慘') && (

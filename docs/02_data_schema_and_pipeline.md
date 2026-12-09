@@ -9,11 +9,11 @@
 | 檔案 | 內容 | 主鍵／識別方式 | 備註 |
 |---|---|---|---|
 | `machines.json` | 機器設備（20 筆） | `name` | 耗電 (`power`)、妖精數 (`goblins`) 與流體規格之單一事實來源 |
-| `items.json` | 食材與物品（164 筆） | `name` | 記載來源 (`source`)、腐壞變質 (`isPerishable`, `spoilTime`, `spoilProduct`) 與生化屬性 (`attributes`) |
-| `intermediateRecipes.json` | 中間加工配方（66 筆） | `(name, machine, inputs)` | 允許同名替代做法（如「義大利麵團」有蜘蛛蛋／蛇蛋兩種做法） |
-| `recipes.json` | 終端料理食譜（42 筆） | `name` | 自動廚師機終端出餐配方（最多 4 固體 1:1:1:1 ＋ 1 持續液體） |
-| `itemIcons.json` | 圖標檔名對照（150 筆） | 物品／機台名 | **鐵律**：嚴禁收錄僅作為終端菜餚的料理名稱 |
-| `calculatorDb.json` *(過渡期)* | 歷史展開工序表（412 筆）與流體需量（251 筆） | `dish` | 目前僅作為過渡期權威參照，待 Phase 6 完成全配方統一推導驗證後移除 |
+| `items.json` | 食材與物品（165 筆，含 `糊糊`） | `name` | 記載來源 (`source`)、腐壞變質 (`isPerishable`, `spoilTime`, `spoilProduct`) 與結構化屬性 (`attributes: string[]`) |
+| `intermediateRecipes.json` | 中間加工配方（66 筆） | `(name, variant / inputs)` | 允許同名替代做法（加註 `variant` 標籤，如「義大利麵團」`蜘蛛蛋版`／`蛇蛋版`） |
+| `recipes.json` | 終端料理食譜（42 筆） | `name` | 自動廚師機終端出餐配方（最多 4 固體 1:1:1:1 ＋ 1 持續液體 ＋ 選填 `sourceOverrides`） |
+| `itemIcons.json` | 圖標檔名對照（151 筆） | 物品／機台名 | **鐵律**：嚴禁收錄僅作為終端菜餚的料理名稱 |
+| `calculatorDb.json` *(過渡期)* | 歷史展開工序表（412 筆）與流體需量（251 筆） | `dish` | 目前僅作為 Phase 6B 逐欄核對之過渡基準，待新統一引擎驗收完成後移除 |
 | `sandboxBlueprints.json` | 使用者自訂／修改之沙盒專案 | `id` | 官方料理藍圖已改於執行期由 `builtInBlueprints.ts` 自動生成，不存於此 |
 
 ---
@@ -25,27 +25,35 @@
 - `name` (`string`)：設備唯一名稱。
 - `goblins` (`number`)：每台所需小妖精數量。
 - `power` (`number`)：每台運轉耗電量（FV/s；發電熔爐自身記為 `0`）。
-- `fluidType` / `fluidRate` / `baseRate` / `notes`：規格與說明文字。
+- `fluidType` (`string | null`) / `fluidRate` (`number`) / `baseRate` (`string | null`) / `notes` (`string | null`)：空值一律以 `null` 表示。
+- **結構化效率數值（可於網頁工作台直接修改並即時重算）**：
+  - `outputRate?` (`number | null`)：基礎產率（個/秒或 fl/秒，例如收割機/採掘機 `0.2`、常規泵機 `2`）。
+  - `overclockOutputRate?` (`number | null`)：超頻產率（泵機 `8` fl/s）。
+  - `powerOutput?` / `overclockPowerOutput?` (`number | null`)：發電熔爐常規 (`4` FV/s)／超頻 (`16` FV/s) 發電量。
+  - `fuelRate?` / `overclockFuelRate?` (`number | null`)：發電燃料或超頻汙泥消耗率（/s）。
 - `icon?` (`string`)：選填自訂 base64 PNG 圖示。
 
 ### 2. `items.json` (`Item`)
-- `island` (`string`)：所屬島嶼（如「斯科瓦拉 (Skovala)」）。
+- `island` (`string`)：所屬島嶼（如「斯科瓦拉」）。
 - `name` (`string`)：物品唯一名稱。
-- `source` (`string`)：取得來源（如 `收割機`、`採掘機`、`物質操縱機`、加工設備或熟成來源）。
+- `source` (`string | null`)：取得來源（如 `收割機`、`採掘機`、`物質操縱機`、加工設備或熟成來源；無則 `null`）。
 - `isPerishable` (`boolean`)：是否會隨時間腐壞或發酵熟成。
 - `spoilTime` (`number | null`)：變質所需秒數；不會變質者填 `null`。
-- `spoilProduct` (`string`)：變質後產物名稱；無則填 `""`／`"無"`／`"-"`（未來 Phase 6 規劃統一為 `null`）。
-- `attributes` (`string`)：生化特性標籤（如 `熾熱`、`氣味刺鼻`、`中毒`、`過敏原`、`遇熱凝固`、`中和`）。
+- `spoilProduct` (`string | null`)：變質後產物名稱；無則填 `null`。
+- `attributes` (`string[]`)：生化特性標籤陣列（如 `["熾熱", "氣味刺鼻"]`、`["遇熱凝固"]`；無屬性為 `[]`）。
+- `notes` (`string | null`)：說明備註；無則 `null`。
 - `isFluid?` (`boolean`)：選填，僅在無食譜引用但需強制視為流體時標記。
 
 ### 3. `intermediateRecipes.json` (`IntermediateRecipe`) & `recipes.json` (`Recipe`)
 - `name` (`string`)：產物／料理名稱（中間配方產物必須同時存在於 `items.json`）。
+- `variant?` (`string | null`)：同名替代做法標籤（僅 `IntermediateRecipe` 選填，如 `蜘蛛蛋版`／`蛇蛋版`）。
 - `machine` (`string`)：使用機台名稱（必須存在於 `machines.json`）。
-- `fluidType` (`string`) 與 `fluidRate` (`number`)：所需持續液體種類（無則 `'無'` 與 `0`）。
-- `inputs` (`{ name: string; count: number }[]`)：固體原料輸入陣列（最多 4 項）。
+- `fluidType` (`string | null`) 與 `fluidRate` (`number`)：所需持續液體種類（無則 `null` 與 `0`）。
+- `inputs` (`{ name: string; count: number }[]`)：純淨固體原料輸入陣列（最多 4 項；嚴禁含 `{ "name": "無", "count": 0 }` 假列）。
 - `cycleTime` (`number`) 與 `outputCount` (`number`)：單次加工秒數與產出個數／流體單位（基準速率 `= outputCount / cycleTime`）。
 - `island?` (`string`)：終端料理所屬島嶼（`Recipe` 必填）。
-- `notes?` (`string`)：製程備註（注意：「中和熾熱」標記用於資料驅動識別中和配餐）。
+- `sourceOverrides?` (`Record<string, string>`)：終端料理選填指定中間配方或雙來源熟成鍵（如指定 `義大利麵團` 或 `酸奶油` 來源）。
+- `notes?` (`string | null`)：製程備註（無則 `null`；「中和熾熱」標記用於資料驅動識別中和配餐）。
 
 ---
 

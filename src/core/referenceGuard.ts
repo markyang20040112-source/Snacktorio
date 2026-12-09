@@ -65,6 +65,9 @@ export function findEntityReferences(
     if ((r.inputs || []).some(inp => inp.name === target)) {
       refs.push({ table: '終端料理', target: r.name, field: '固體食材輸入' });
     }
+    if (r.sourceOverrides && (target in r.sourceOverrides || Object.values(r.sourceOverrides).includes(target))) {
+      refs.push({ table: '終端料理', target: r.name, field: '指定來源覆寫' });
+    }
   }
 
   for (const ir of dataset.intermediate) {
@@ -221,11 +224,22 @@ export function renameEntityCascade(
       }
       return inp;
     });
-    if (!fluidChanged && !inputsChanged) return r;
+    let overridesChanged = false;
+    let nextOverrides = r.sourceOverrides;
+    if (r.sourceOverrides && (from in r.sourceOverrides || Object.values(r.sourceOverrides).includes(from))) {
+      nextOverrides = {};
+      for (const [k, v] of Object.entries(r.sourceOverrides)) {
+        const nk = k === from ? (updatedRefsCount++, overridesChanged = true, to) : k;
+        const nv = v === from ? (updatedRefsCount++, overridesChanged = true, to) : v;
+        nextOverrides[nk] = nv;
+      }
+    }
+    if (!fluidChanged && !inputsChanged && !overridesChanged) return r;
     return {
       ...r,
       fluidType: nextFluid,
       inputs: inputsChanged ? nextInputs : r.inputs,
+      ...(overridesChanged ? { sourceOverrides: nextOverrides } : {}),
     };
   });
 

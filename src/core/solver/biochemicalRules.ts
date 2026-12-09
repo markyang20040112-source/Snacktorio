@@ -1,6 +1,6 @@
 import { ProcessNode, Item, Recipe, IntermediateRecipe } from '../../types';
 import { dataService } from '../../services/dataService';
-import { isNoneOrEnvFluid, hasScorchingAttr, findRemedyRecipe } from '../catalog';
+import { isNoneOrEnvFluid, hasScorchingAttr, findRemedyRecipe, getItemAttributes, hasItemAttribute } from '../catalog';
 import { isTerrainOrPlant, resolveItem } from './processIdentity';
 
 export interface BiochemicalWarning {
@@ -18,25 +18,22 @@ interface WarningRule {
 const BIOCHEMICAL_RULES: WarningRule[] = [
   {
     type: '氣味刺鼻',
-    test: (it) => (it.attributes || '').includes('氣味刺鼻'),
+    test: (it) => hasItemAttribute(it, '氣味刺鼻'),
     detail: () => '散發強烈氣味，輸送需維持獨立封閉路徑，避免污染鄰近工序。',
   },
   {
     type: '食物中毒',
-    test: (it) => (it.attributes || '').includes('中毒'),
+    test: (it) => hasItemAttribute(it, '中毒'),
     detail: () => '生食具有中毒屬性，出餐前必須經由剝皮/加熱等熟化製程處理。',
   },
   {
     type: '過敏原防護',
-    test: (it) => {
-      const attrs = it.attributes || '';
-      return attrs.includes('過敏原') || attrs.includes('堅果');
-    },
+    test: (it) => hasItemAttribute(it, '過敏原') || hasItemAttribute(it, '堅果'),
     detail: () => '含有高致敏物質（如堅果類），必須設置專屬獨立專線，禁止與一般原料共用分流通道。',
   },
   {
     type: '遇熱凝固',
-    test: (it, hasHotItem) => (it.attributes || '').includes('遇熱凝固') && hasHotItem,
+    test: (it, hasHotItem) => hasItemAttribute(it, '遇熱凝固') && hasHotItem,
     detail: () => '遇熱或辛辣物質會凝固堵管，因本料理產線包含熾熱原料，傳送與儲存管線必須與熱源徹底實體隔離！',
   },
   {
@@ -94,13 +91,16 @@ export function buildBiochemicalWarnings(
   });
 
   // 檢測產線是否包含熾熱屬性物品（排除中和與中和配餐本身）
-  const isHotAttr = (attrStr: string) => hasScorchingAttr(attrStr) && !attrStr.includes('中和');
+  const isHotAttrs = (it: Item) => {
+    const joined = getItemAttributes(it).join(' ');
+    return hasScorchingAttr(joined) && !joined.includes('中和');
+  };
   const remedyName = findRemedyRecipe(recipes)?.name;
 
   const dishItem = itemMap.get(dishName);
-  const hasHotItem = candidateItems.some(it => isHotAttr(it.attributes || '') && !(remedyName && it.name.includes(remedyName))) ||
-    Boolean(dishItem?.attributes && isHotAttr(dishItem.attributes)) ||
-    Boolean(recipe?.notes && isHotAttr(recipe.notes));
+  const hasHotItem = candidateItems.some(it => isHotAttrs(it) && !(remedyName && it.name.includes(remedyName))) ||
+    Boolean(dishItem && isHotAttrs(dishItem)) ||
+    Boolean(recipe?.notes && hasScorchingAttr(recipe.notes) && !recipe.notes.includes('中和'));
 
   candidateItems.forEach(it => {
     for (const rule of BIOCHEMICAL_RULES) {

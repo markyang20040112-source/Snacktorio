@@ -70,7 +70,12 @@ export const App: React.FC = () => {
           {activeTab === 'calculator' && (
             <ErrorBoundary key="calculator" tabName="產線計算機">
               <Suspense fallback={<TabLoadingFallback />}>
-                <ParallelPlanner recipes={recipes} />
+                <ParallelPlanner
+                  recipes={recipes}
+                  machines={machines}
+                  items={items}
+                  intermediate={intermediate}
+                />
               </Suspense>
             </ErrorBoundary>
           )}

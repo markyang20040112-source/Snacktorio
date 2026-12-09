@@ -3,22 +3,28 @@ export interface Machine {
   name: string;
   goblins: number;
   power: number; // FV/s
-  fluidType: string;
+  fluidType: string | null;
   fluidRate: number; // fl/s
-  baseRate: string;
-  notes: string;
+  baseRate: string | null;
+  outputRate?: number | null;
+  overclockOutputRate?: number | null;
+  powerOutput?: number | null;
+  overclockPowerOutput?: number | null;
+  fuelRate?: number | null;
+  overclockFuelRate?: number | null;
+  notes: string | null;
   icon?: string;
 }
 
 export interface Item {
   island: string;
   name: string;
-  source: string;
+  source: string | null;
   isPerishable: boolean;
   spoilTime?: number | string | null;
-  spoilProduct?: string;
-  attributes?: string;
-  notes?: string;
+  spoilProduct?: string | null;
+  attributes: string[];
+  notes?: string | null;
   isFluid?: boolean;
   icon?: string;
 }
@@ -30,13 +36,14 @@ export interface RecipeInput {
 
 export interface IntermediateRecipe {
   name: string;
+  variant?: string | null;
   machine: string;
-  fluidType: string;
+  fluidType: string | null;
   fluidRate: number;
   inputs: RecipeInput[];
   cycleTime: number; // seconds
   outputCount: number;
-  notes?: string;
+  notes?: string | null;
   icon?: string;
 }
 
@@ -44,12 +51,13 @@ export interface Recipe {
   island: string;
   name: string;
   machine: string;
-  fluidType: string;
+  fluidType: string | null;
   fluidRate: number;
   inputs: RecipeInput[];
   cycleTime: number; // seconds (usually 5)
   outputCount: number; // usually 1
-  notes?: string;
+  notes?: string | null;
+  sourceOverrides?: Record<string, string>;
   icon?: string;
 }
 

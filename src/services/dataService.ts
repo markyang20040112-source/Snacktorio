@@ -7,6 +7,12 @@ import { Machine, Item, IntermediateRecipe, Recipe, CalculatorProcess, Calculato
 import { computeDatasetHash, computeNamedListDiff, hashString64, DataVersionConflict } from '../core/dataHash';
 import { runDataLint } from '../core/dataLint';
 import { renameEntityCascade } from '../core/referenceGuard';
+import {
+  normalizeMachines,
+  normalizeItems,
+  normalizeIntermediateRecipes,
+  normalizeRecipes,
+} from '../core/dataNormalize';
 
 export const STORAGE_KEYS = {
   MACHINES: 'snacktorio_machines_v1',
@@ -128,10 +134,10 @@ class DataService {
   public getBundledDataHash(): string { return BUNDLED_DATA_HASH; }
 
   private applyBundledDefaults() {
-    this.machines = [...(initialMachines as Machine[])];
-    this.items = [...(initialItems as Item[])];
-    this.intermediate = [...(initialIntermediate as IntermediateRecipe[])];
-    this.recipes = [...(initialRecipes as Recipe[])];
+    this.machines = normalizeMachines(initialMachines);
+    this.items = normalizeItems(initialItems);
+    this.intermediate = normalizeIntermediateRecipes(initialIntermediate);
+    this.recipes = normalizeRecipes(initialRecipes);
     this.calcProcesses = [...(initialCalcDb.processes as CalculatorProcess[])];
     this.calcMaterials = [...(initialCalcDb.materials as CalculatorMaterial[])];
   }
@@ -210,19 +216,19 @@ class DataService {
         return;
       }
 
-      const localMachines: Machine[] = rawM ? JSON.parse(rawM) : [...(initialMachines as Machine[])];
+      const localMachines: Machine[] = rawM ? normalizeMachines(JSON.parse(rawM)) : normalizeMachines(initialMachines);
 
-      let localItems: Item[] = rawIt ? JSON.parse(rawIt) : [...(initialItems as Item[])];
+      let localItems: Item[] = rawIt ? normalizeItems(JSON.parse(rawIt)) : normalizeItems(initialItems);
       localItems = localItems.filter(i => !PURGED_TERRAIN_NAMES.has(i.name));
 
-      let localIntermediate: IntermediateRecipe[] = rawIr ? JSON.parse(rawIr) : [...(initialIntermediate as IntermediateRecipe[])];
+      let localIntermediate: IntermediateRecipe[] = rawIr ? normalizeIntermediateRecipes(JSON.parse(rawIr)) : normalizeIntermediateRecipes(initialIntermediate);
       localIntermediate = localIntermediate.filter(rec =>
         !PURGED_TERRAIN_NAMES.has(rec.name) &&
         rec.machine !== '採掘機' &&
         rec.machine !== '收割機'
       );
 
-      const localRecipes: Recipe[] = rawR ? JSON.parse(rawR) : [...(initialRecipes as Recipe[])];
+      const localRecipes: Recipe[] = rawR ? normalizeRecipes(JSON.parse(rawR)) : normalizeRecipes(initialRecipes);
       const parsedCd = rawCd ? JSON.parse(rawCd) : initialCalcDb;
       const localProcesses: CalculatorProcess[] = Array.isArray(parsedCd?.processes) ? parsedCd.processes : [...(initialCalcDb.processes as CalculatorProcess[])];
       const localMaterials: CalculatorMaterial[] = Array.isArray(parsedCd?.materials) ? parsedCd.materials : [...(initialCalcDb.materials as CalculatorMaterial[])];
@@ -565,10 +571,10 @@ class DataService {
       }
     }
 
-    const nextMachines = (data.machines as Machine[] | undefined) ?? this.machines;
-    const nextItems = (data.items as Item[] | undefined) ?? this.items;
-    const nextIntermediate = (data.intermediateRecipes as IntermediateRecipe[] | undefined) ?? this.intermediate;
-    const nextRecipes = (data.recipes as Recipe[] | undefined) ?? this.recipes;
+    const nextMachines = data.machines ? normalizeMachines(data.machines as unknown[]) : this.machines;
+    const nextItems = data.items ? normalizeItems(data.items as unknown[]) : this.items;
+    const nextIntermediate = data.intermediateRecipes ? normalizeIntermediateRecipes(data.intermediateRecipes as unknown[]) : this.intermediate;
+    const nextRecipes = data.recipes ? normalizeRecipes(data.recipes as unknown[]) : this.recipes;
     const nextProcesses = data.calculatorDb ? (data.calculatorDb as { processes: CalculatorProcess[] }).processes : this.calcProcesses;
     const nextMaterials = data.calculatorDb ? (data.calculatorDb as { materials: CalculatorMaterial[] }).materials : this.calcMaterials;
 

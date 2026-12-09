@@ -9,7 +9,7 @@ import {
   FluidTierInfo
 } from '../../types';
 import { parseFractionOrNumber, formatFractionOrDecimal, gcdArray, ceilEps } from '../math';
-import { isBasePlaceholder } from '../catalog';
+import { isBasePlaceholder, machineSpec } from '../catalog';
 import { settlePlantInfrastructure } from './plantInfrastructure';
 import { matchByproductFeeders } from './byproductMatching';
 import { getProcessOutputItem, getProcessInputItems } from './processIdentity';
@@ -126,7 +126,8 @@ export function calculateSingleDish(
   dishName: string,
   targetRate: number, // dishes/s (e.g. 0.2)
   powerMode: 'regular' | 'overclock' = 'regular',
-  feederStrategy: FeederStrategy = 'dedicated'
+  feederStrategy: FeederStrategy = 'dedicated',
+  sourceOverrides?: Record<string, string>
 ): CalculationResult | null {
   const calcDb = dataService.getCalculatorDb();
   const machines = dataService.getMachines();
@@ -139,7 +140,7 @@ export function calculateSingleDish(
   if (processesRaw.length === 0) {
     const r = recipes.find(rec => rec.name === dishName);
     if (!r) return null;
-    processesRaw = generateProcessesFromRecipe(dishName, recipes, intermediateRecipes, items, machines);
+    processesRaw = generateProcessesFromRecipe(dishName, recipes, intermediateRecipes, items, machines, sourceOverrides);
   }
 
   const machineMap = new Map(machines.map(m => [m.name, m]));
@@ -149,7 +150,12 @@ export function calculateSingleDish(
     const mach = machineMap.get(p.machine);
     const powerPerUnit = mach ? mach.power : p.power;
     const goblinsPerUnit = mach ? mach.goblins : p.goblins;
-    const baseRateNum = parseFractionOrNumber(p.baseRate);
+    let baseRateNum = parseFractionOrNumber(p.baseRate);
+    let customRateScaled = false;
+    if ((p.machine === '採掘機' || p.machine === '收割機') && mach?.outputRate && mach.outputRate > 0 && Math.abs(mach.outputRate - 0.2) > 1e-9) {
+      baseRateNum = baseRateNum * (mach.outputRate / 0.2);
+      customRateScaled = true;
+    }
 
     const demandRate = baseRateNum > 0 ? targetRate / baseRateNum : 0;
     const countExact = demandRate;
@@ -177,7 +183,7 @@ export function calculateSingleDish(
       processName: p.processName,
       machine: p.machine,
       baseRate: baseRateNum,
-      baseRateDisplay: formatFractionOrDecimal(baseRateNum, p.baseRate),
+      baseRateDisplay: customRateScaled ? formatFractionOrDecimal(baseRateNum) : formatFractionOrDecimal(baseRateNum, p.baseRate),
       demandRate,
       countExact,
       countRounded,
@@ -253,6 +259,7 @@ export function calculateSingleDish(
     getProcessRealSurplusRate
   );
 
+  const harvesterSpec = machineSpec('收割機', machines);
   const finalFeederCount = Math.max(0, baseConsumerCount - offsetCount);
   const baseFeeders = {
     strategy: feederStrategy,
@@ -260,8 +267,8 @@ export function calculateSingleDish(
     offsetCount,
     count: finalFeederCount,
     offsetSource: offsetSource || undefined,
-    power: finalFeederCount * 1.0, // 1 FV/s per feeder
-    goblins: finalFeederCount * 1.0, // 1 goblin per feeder
+    power: finalFeederCount * harvesterSpec.power,
+    goblins: finalFeederCount * harvesterSpec.goblins,
     consumerMachine: primaryConsumerMachine,
     consumerMachines: consumerMachines.length > 0 ? consumerMachines : ['物質操縱機']
   };
@@ -292,7 +299,8 @@ export function calculateSingleDish(
       : [],
     mainPower: mainEquipmentPower,
     feederPower: baseFeeders.power,
-    forceVoidFacility: fluids.baseVoid > 0
+    forceVoidFacility: fluids.baseVoid > 0,
+    machines
   });
 
   return assembleResult({

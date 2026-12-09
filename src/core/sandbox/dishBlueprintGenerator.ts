@@ -15,8 +15,7 @@ import {
   PortDefinition 
 } from './sandboxTypes';
 import { Recipe, IntermediateRecipe, Machine, Item } from '../../types';
-import { ENV_FLUIDS, hasScorchingAttr } from '../catalog';
-import { machineSpec } from '../catalog';
+import { ENV_FLUIDS, hasScorchingAttr, hasItemAttribute, machineSpec } from '../catalog';
 import { buildPowerModule, buildEnvFluidsModule } from './dishBlueprintPower';
 import { applyHierarchicalLayout } from './dishBlueprintLayout';
 import { routeSolidOutputs, partitionTargetsToSuppliers, SolidTargetSpec } from './dishBlueprintSplitter';
@@ -107,7 +106,7 @@ export function buildDishBlueprint(
     if (r.fluidType && r.fluidType !== '無') allItemsSet.add(r.fluidType);
   });
 
-  const baseCropItem = items.find(it => it.attributes?.includes('底料'))
+  const baseCropItem = items.find(it => hasItemAttribute(it, '底料'))
     || items.find(it => it.source === '收割機' && it.name.includes('桂'))
     || items.find(it => it.source === '收割機' && it.island.includes('波莫拉'))
     || items.find(it => it.source === '收割機');

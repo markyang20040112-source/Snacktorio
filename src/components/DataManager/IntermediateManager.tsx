@@ -10,6 +10,7 @@ import { deriveMachineFormConfig } from './machineFormConfig';
 import { EntityModal } from './EntityModal';
 import { InputRowsEditor } from './InputRowsEditor';
 import { useFeedback } from '../Common/FeedbackProvider';
+import { normalizeEmptyToNull, normalizeRecipeInputs } from '../../core/dataNormalize';
 
 interface IntermediateManagerProps {
   intermediate: IntermediateRecipe[];
@@ -30,6 +31,7 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [editingRecipe, setEditingRecipe] = useState<IntermediateRecipe | null>(null);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
@@ -85,8 +87,14 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
       ]
     });
 
+    const seenInter = new Set<string>();
     const interOptions = intermediate
-      .filter(r => !editingRecipe || r.name !== editingRecipe.name)
+      .filter(r => {
+        if (editingRecipe && r.name === editingRecipe.name) return false;
+        if (seenInter.has(r.name)) return false;
+        seenInter.add(r.name);
+        return true;
+      })
       .map(r => ({
         value: r.name,
         label: `${r.name} (${r.machine})`,
@@ -106,7 +114,7 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
       .map(it => ({
         value: it.name,
         label: `${it.name} (${it.source})`,
-        sublabel: it.source
+        sublabel: it.source || undefined
       }));
 
     if (itemOptions.length > 0) {
@@ -176,7 +184,9 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
   };
 
   const handleEdit = (r: IntermediateRecipe) => {
+    const idx = intermediate.indexOf(r);
     setEditingRecipe(JSON.parse(JSON.stringify(r)));
+    setEditingIndex(idx >= 0 ? idx : null);
     setIsNew(false);
     setIsRenaming(false);
     setRenameDraft(r.name);
@@ -189,14 +199,16 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
 
     setEditingRecipe({
       name: '',
+      variant: null,
       machine: defaultMach,
-      fluidType: config.fluidType,
+      fluidType: config.fluidType === '無' ? null : config.fluidType,
       fluidRate: config.fluidRate,
       inputs: [{ name: defaultInput, count: 1 }],
       cycleTime: config.cycleTime,
       outputCount: config.outputCount,
-      notes: ''
+      notes: null
     });
+    setEditingIndex(null);
     setIsNew(true);
   };
 
@@ -206,19 +218,20 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
     setEditingRecipe({
       ...editingRecipe,
       machine: machName,
-      fluidType: config.fluidType,
+      fluidType: config.fluidType === '無' ? null : config.fluidType,
       fluidRate: config.fluidRate,
       cycleTime: config.cycleTime,
       outputCount: config.outputCount,
     });
   };
 
-  const handleDelete = async (name: string) => {
+  const handleDelete = async (r: IntermediateRecipe) => {
     const ok = onConfirmDelete
-      ? await onConfirmDelete(name)
-      : await confirm({ title: '刪除中間配方', message: `確定要刪除中間配方「${name}」嗎？`, danger: true });
+      ? await onConfirmDelete(r.name)
+      : await confirm({ title: '刪除中間配方', message: `確定要刪除中間配方「${r.name}${r.variant ? `（${r.variant}）` : ''}」嗎？`, danger: true });
     if (ok) {
-      onSave(intermediate.filter(r => r.name !== name));
+      const idx = intermediate.indexOf(r);
+      onSave(idx >= 0 ? intermediate.filter((_, i) => i !== idx) : intermediate.filter(x => x.name !== r.name));
     }
   };
 
@@ -226,16 +239,37 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
     e.preventDefault();
     if (!editingRecipe || !editingRecipe.name.trim()) return;
 
+    const cleanVariant = normalizeEmptyToNull(editingRecipe.variant);
+    const cleanFluid = normalizeEmptyToNull(editingRecipe.fluidType);
+    const toSave: IntermediateRecipe = {
+      name: editingRecipe.name.trim(),
+      ...(cleanVariant ? { variant: cleanVariant } : {}),
+      machine: editingRecipe.machine,
+      fluidType: cleanFluid,
+      fluidRate: cleanFluid ? editingRecipe.fluidRate : 0,
+      inputs: normalizeRecipeInputs(editingRecipe.inputs),
+      cycleTime: editingRecipe.cycleTime,
+      outputCount: editingRecipe.outputCount,
+      notes: normalizeEmptyToNull(editingRecipe.notes),
+      ...(editingRecipe.icon ? { icon: editingRecipe.icon } : {}),
+    };
+
     if (isNew) {
-      if (intermediate.some(r => r.name === editingRecipe.name)) {
-        toast('已有相同名稱之中間配方！', 'warning');
+      const existsExact = intermediate.some(
+        r => r.name === toSave.name && (r.variant || null) === (cleanVariant || null)
+      );
+      if (existsExact) {
+        toast('已有相同名稱與版本之中間配方！', 'warning');
         return;
       }
-      onSave([...intermediate, editingRecipe]);
+      onSave([...intermediate, toSave]);
+    } else if (editingIndex !== null && editingIndex >= 0 && editingIndex < intermediate.length) {
+      onSave(intermediate.map((r, i) => (i === editingIndex ? toSave : r)));
     } else {
-      onSave(intermediate.map(r => r.name === editingRecipe.name ? editingRecipe : r));
+      onSave(intermediate.map(r => r.name === toSave.name ? toSave : r));
     }
     setEditingRecipe(null);
+    setEditingIndex(null);
   };
 
   const calculatedRate = editingRecipe && editingRecipe.cycleTime > 0
@@ -288,15 +322,20 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
-              {filtered.map((r) => {
+              {filtered.map((r, rIdx) => {
                 const rateNum = r.cycleTime > 0 ? r.outputCount / r.cycleTime : 0;
                 const isFluidProd = isFluidProduct(r.name, r.machine);
                 return (
-                  <tr key={r.name} className="hover:bg-slate-800/40 transition-colors">
+                  <tr key={`${r.name}__${r.variant || ''}__${rIdx}`} className="hover:bg-slate-800/40 transition-colors">
                     <td className="py-3 px-4 font-bold text-slate-100 whitespace-nowrap">
                       <div className="flex items-center space-x-2">
                         <ItemIcon name={r.name} icon={r.icon} size="sm" />
                         <span>{r.name}</span>
+                        {r.variant && (
+                          <span className="text-[10px] text-amber-300 font-mono bg-amber-500/10 px-1.5 py-0.2 rounded border border-amber-500/30">
+                            {r.variant}
+                          </span>
+                        )}
                         {isFluidProd && (
                           <span className="text-[10px] text-cyan-400 font-mono bg-cyan-500/10 px-1.5 py-0.2 rounded border border-cyan-500/20">
                             💧 液態
@@ -321,7 +360,7 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
                       </div>
                     </td>
                     <td className="py-3 px-4 text-xs font-mono text-cyan-300 whitespace-nowrap">
-                      {r.fluidType !== '無' ? (
+                      {r.fluidType && r.fluidType !== '無' ? (
                         <span className="inline-flex items-center space-x-1 whitespace-nowrap">
                           <ItemIcon name={r.fluidType} size="xs" showBorder={false} />
                           <span>{r.fluidType}</span>
@@ -346,7 +385,7 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
-                          onClick={() => handleDelete(r.name)}
+                          onClick={() => handleDelete(r)}
                           className="text-slate-500 hover:text-red-400 p-1 transition-colors"
                           title="刪除"
                         >
@@ -518,10 +557,11 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
                   groups={dynamicFluidGroups}
                   value={editingRecipe.fluidType || '無'}
                   onChange={(val) => {
-                    const newRate = val === '無' ? 0.0 : (editingRecipe.fluidRate > 0 ? editingRecipe.fluidRate : (currentMachConfig?.fluidRate || 1.0));
+                    const nextType = val === '無' ? null : val;
+                    const newRate = !nextType ? 0.0 : (editingRecipe.fluidRate > 0 ? editingRecipe.fluidRate : (currentMachConfig?.fluidRate || 1.0));
                     setEditingRecipe({
                       ...editingRecipe,
-                      fluidType: val,
+                      fluidType: nextType,
                       fluidRate: newRate
                     });
                   }}
@@ -617,15 +657,27 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1">特殊製程備註</label>
-            <textarea
-              rows={2}
-              placeholder="如：需發酵緩衝管道、氣味刺鼻等..."
-              value={editingRecipe.notes || ''}
-              onChange={(e) => setEditingRecipe({ ...editingRecipe, notes: e.target.value })}
-              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">做法標籤 (同名替代配方用，選填)</label>
+              <input
+                type="text"
+                placeholder="如：蜘蛛蛋版 / 歐琴版（無重複則留空）"
+                value={editingRecipe.variant || ''}
+                onChange={(e) => setEditingRecipe({ ...editingRecipe, variant: e.target.value })}
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">特殊製程備註</label>
+              <input
+                type="text"
+                placeholder="如：需發酵緩衝管道、氣味刺鼻等..."
+                value={editingRecipe.notes || ''}
+                onChange={(e) => setEditingRecipe({ ...editingRecipe, notes: e.target.value })}
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
+              />
+            </div>
           </div>
         </EntityModal>
       )}

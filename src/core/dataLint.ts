@@ -6,6 +6,7 @@ import type {
   CalculatorProcess,
   CalculatorMaterial
 } from '../types';
+import { getMultiSourceMap } from './sourceOptions';
 
 export interface DataLintInput {
   items: Item[];
@@ -95,9 +96,23 @@ export function runDataLint(input: DataLintInput): DataLintResult {
 
   for (const [label, list] of [['食譜', recipes], ['中間配方', intermediate]] as const) {
     for (const r of list) {
+      if ((r.inputs || []).some(i => i.name === '無' && (i.count || 0) === 0)) {
+        issues.push(`${label}「${r.name}」包含湊格子假原料「無 * 0」，請清除`);
+      }
       (r.inputs || []).forEach(i => ref(i.name, `${label}「${r.name}」的輸入`));
       ref(r.fluidType, `${label}「${r.name}」的液體`);
       ref(r.machine, `${label}「${r.name}」的機台`, machineNames);
+    }
+  }
+
+  const multiSourceMap = getMultiSourceMap(intermediate, items);
+  for (const r of recipes) {
+    if (!r.sourceOverrides) continue;
+    for (const [targetItem, chosenKey] of Object.entries(r.sourceOverrides)) {
+      const options = multiSourceMap.get(targetItem);
+      if (!options || !options.some(opt => opt.key === chosenKey)) {
+        issues.push(`食譜「${r.name}」的 sourceOverrides「${targetItem} ➔ ${chosenKey}」無對應有效來源`);
+      }
     }
   }
 

@@ -1,6 +1,7 @@
 import { Recipe, IntermediateRecipe, Item, Machine, CalculatorProcess } from '../../types';
 import { PROCESS_ACTION_VERBS } from '../actionVerbs';
 import { isNonMaterialInput, isNoneOrEnvFluid } from '../catalog';
+import { resolveIntermediateRecipe } from '../sourceOptions';
 import { isTerrainOrPlant } from './processIdentity';
 
 export function generateProcessesFromRecipe(
@@ -8,10 +9,12 @@ export function generateProcessesFromRecipe(
   recipes: Recipe[],
   intermediateRecipes: IntermediateRecipe[],
   items: Item[],
-  machines: Machine[]
+  machines: Machine[],
+  sourceOverrides?: Record<string, string>
 ): CalculatorProcess[] {
   const dishRec = recipes.find(r => r.name === dishName);
   if (!dishRec) return [];
+  const mergedOverrides = { ...(dishRec.sourceOverrides || {}), ...(sourceOverrides || {}) };
 
   const processes: CalculatorProcess[] = [];
   const machMap = new Map(machines.map(m => [m.name, m]));
@@ -62,7 +65,7 @@ export function generateProcessesFromRecipe(
       continue;
     }
 
-    const inter = intermediateRecipes.find(r => r.name === name);
+    const inter = resolveIntermediateRecipe(name, intermediateRecipes, mergedOverrides);
     if (inter) {
       const ikey = inter.name;
 
@@ -166,23 +169,23 @@ export function generateProcessesFromRecipe(
     });
   });
 
-  // 4. 轉換基礎原物料採集為工序節點
+  // 4. 轉換基礎原物料採集為工序節點（直接讀取 machines.json 產率設定）
   rawMap.forEach((data, rkey) => {
     const totalReq = data.countPerDish;
     const mach = data.machine;
-    let stdRate = 0.2;
+    const mInfo = machMap.get(mach);
+    let stdRate = mInfo?.outputRate && mInfo.outputRate > 0 ? mInfo.outputRate : 0.2;
     let pname = '採收' + rkey;
 
     if (mach === '採掘機') {
       pname = '開採' + rkey;
-      stdRate = 0.2;
     } else if (mach === '物質操縱機') {
       pname = '重構' + rkey;
-      stdRate = (rkey.includes('蟑螂') || rkey.includes('史萊姆') || rkey.includes('骸骨')) ? 0.4 : 0.2;
+      const baseManip = mInfo?.outputRate && mInfo.outputRate > 0 ? mInfo.outputRate : 0.2;
+      stdRate = (rkey.includes('蟑螂') || rkey.includes('史萊姆') || rkey.includes('骸骨')) ? baseManip * 2 : baseManip;
     }
 
     const baseRate = totalReq > 0 ? stdRate / totalReq : stdRate;
-    const mInfo = machMap.get(mach);
 
     processes.push({
       dish: dishName,
