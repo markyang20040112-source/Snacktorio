@@ -2,6 +2,7 @@ import React, { useState, useRef, useMemo } from 'react';
 import { Upload, X, Search, Image as ImageIcon, Trash2, RotateCcw, Ban, Sparkles, RefreshCw } from 'lucide-react';
 import { getItemIcon, getDefaultIcon, getAllAvailableIcons, AvailableIcon } from '../../utils/iconHelper';
 import { processAndBeautifyImage } from '../../utils/imageBeautifier';
+import { useFeedback } from './FeedbackProvider';
 
 export interface IconUploaderProps {
   value?: string;
@@ -15,6 +16,7 @@ export const IconUploader: React.FC<IconUploaderProps> = ({
   itemName = ''
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { toast } = useFeedback();
   const [showLibraryModal, setShowLibraryModal] = useState(false);
   const [librarySearch, setLibrarySearch] = useState('');
   const [libraryTab, setLibraryTab] = useState<'all' | 'custom' | 'native'>('all');
@@ -52,7 +54,7 @@ export const IconUploader: React.FC<IconUploaderProps> = ({
 
     // Check size limit: max 2MB
     if (file.size > 2 * 1024 * 1024) {
-      alert('上傳圖片請小於 2MB');
+      toast('上傳圖片請小於 2MB', 'warning');
       return;
     }
 

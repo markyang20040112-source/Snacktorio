@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useDeferredValue } from 'react';
 import { Recipe, FeederStrategy } from '../../types';
 import { runParallelPlan, PlannedDish } from '../../core/parallelPlanner';
 import { SearchableSelect, SelectOptionGroup } from '../Common/SearchableSelect';
@@ -6,6 +6,7 @@ import { ItemIcon } from '../Common/ItemIcon';
 import { FluidStation } from './FluidStation';
 import { PowerStation } from './PowerStation';
 import { ProcessTable } from './ProcessTable';
+import { DishBreakdownPanel } from './DishBreakdownPanel';
 import { KpiSummary } from './KpiSummary';
 import { Plus, Trash2, ShieldAlert, Flame, Sparkles, Calculator } from 'lucide-react';
 
@@ -13,18 +14,63 @@ interface ParallelPlannerProps {
   recipes: Recipe[];
 }
 
+const PLAN_STORAGE_KEY = 'snacktorio_parallel_plan_v1';
+
+interface SavedParallelState {
+  powerMode: 'regular' | 'overclock';
+  feederStrategy: FeederStrategy;
+  plannedList: PlannedDish[];
+}
+
+function loadSavedParallelState(recipes: Recipe[]): SavedParallelState {
+  const fallback: SavedParallelState = {
+    powerMode: 'overclock',
+    feederStrategy: 'dedicated',
+    plannedList: [{ id: '1', dishName: recipes[0]?.name || '', rateMin: 12 }],
+  };
+  if (typeof sessionStorage === 'undefined') return fallback;
+  try {
+    const raw = sessionStorage.getItem(PLAN_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<SavedParallelState>;
+    const plannedList = Array.isArray(parsed.plannedList) && parsed.plannedList.length > 0
+      ? parsed.plannedList
+      : fallback.plannedList;
+    return {
+      powerMode: parsed.powerMode === 'regular' ? 'regular' : 'overclock',
+      feederStrategy: parsed.feederStrategy === 'recycle' ? 'recycle' : 'dedicated',
+      plannedList,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 export const ParallelPlanner: React.FC<ParallelPlannerProps> = ({ recipes }) => {
-  const [powerMode, setPowerMode] = useState<'regular' | 'overclock'>('overclock');
-  const [feederStrategy, setFeederStrategy] = useState<FeederStrategy>('dedicated');
-  const [plannedList, setPlannedList] = useState<PlannedDish[]>(() => [
-    { id: '1', dishName: recipes[0]?.name || '', rateMin: 12 },
-  ]);
+  const [initialState] = useState(() => loadSavedParallelState(recipes));
+  const [powerMode, setPowerMode] = useState<'regular' | 'overclock'>(initialState.powerMode);
+  const [feederStrategy, setFeederStrategy] = useState<FeederStrategy>(initialState.feederStrategy);
+  const [plannedList, setPlannedList] = useState<PlannedDish[]>(initialState.plannedList);
 
   useEffect(() => {
     if (recipes.length > 0 && plannedList.length === 1 && !plannedList[0].dishName) {
       setPlannedList([{ ...plannedList[0], dishName: recipes[0].name }]);
     }
   }, [recipes, plannedList]);
+
+  useEffect(() => {
+    if (typeof sessionStorage === 'undefined') return;
+    try {
+      sessionStorage.setItem(
+        PLAN_STORAGE_KEY,
+        JSON.stringify({ powerMode, feederStrategy, plannedList })
+      );
+    } catch {
+      // 忽略隱私模式儲存限制
+    }
+  }, [powerMode, feederStrategy, plannedList]);
+
+  const deferredPlannedList = useDeferredValue(plannedList);
 
   const addDish = () => {
     const remaining = recipes.find(r => !plannedList.some(p => p.dishName === r.name));
@@ -67,9 +113,9 @@ export const ParallelPlanner: React.FC<ParallelPlannerProps> = ({ recipes }) => 
   }, [recipes]);
 
   // 全部運算委派至純運算層 core/parallelPlanner.ts
-  const { scorchingDishes, totalScorchingRateMin, effectivePlannedList, combinedBiochemicalWarnings, consolidated } = useMemo(
-    () => runParallelPlan(plannedList, powerMode, feederStrategy, recipes),
-    [plannedList, powerMode, feederStrategy, recipes]
+  const { scorchingDishes, totalScorchingRateMin, effectivePlannedList, individualResults, combinedBiochemicalWarnings, consolidated } = useMemo(
+    () => runParallelPlan(deferredPlannedList, powerMode, feederStrategy, recipes),
+    [deferredPlannedList, powerMode, feederStrategy, recipes]
   );
 
   return (
@@ -110,7 +156,7 @@ export const ParallelPlanner: React.FC<ParallelPlannerProps> = ({ recipes }) => 
                 className={`flex flex-col items-center justify-center p-2 rounded-xl border text-xs font-bold transition-all ${
                   powerMode === 'regular'
                     ? 'bg-amber-500/20 border-amber-500 text-amber-300 shadow-sm'
-                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-850 hover:text-slate-200'
+                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
                 }`}
               >
                 <span className="whitespace-nowrap">一級常規</span>
@@ -122,7 +168,7 @@ export const ParallelPlanner: React.FC<ParallelPlannerProps> = ({ recipes }) => 
                 className={`flex flex-col items-center justify-center p-2 rounded-xl border text-xs font-bold transition-all ${
                   powerMode === 'overclock'
                     ? 'bg-purple-500/20 border-purple-500 text-purple-300 shadow-sm'
-                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-850 hover:text-slate-200'
+                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
                 }`}
               >
                 <span className="whitespace-nowrap">二級超頻 2:1:1</span>
@@ -142,7 +188,7 @@ export const ParallelPlanner: React.FC<ParallelPlannerProps> = ({ recipes }) => 
                 className={`flex flex-col items-center justify-center p-2 rounded-xl border text-xs font-bold transition-all ${
                   feederStrategy === 'dedicated'
                     ? 'bg-purple-500/20 border-purple-500 text-purple-300 shadow-sm'
-                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-850 hover:text-slate-200'
+                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
                 }`}
                 title="每台底料需求設備配屬 1 台專用收割機直供底料 (最安全防呆、零死鎖)"
               >
@@ -155,7 +201,7 @@ export const ParallelPlanner: React.FC<ParallelPlannerProps> = ({ recipes }) => 
                 className={`flex flex-col items-center justify-center p-2 rounded-xl border text-xs font-bold transition-all ${
                   feederStrategy === 'recycle'
                     ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 shadow-sm'
-                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-850 hover:text-slate-200'
+                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
                 }`}
                 title="以嚴格物料流率量化利用產線過剩副產物作為底料，智慧折抵收割機台數"
               >
@@ -174,7 +220,7 @@ export const ParallelPlanner: React.FC<ParallelPlannerProps> = ({ recipes }) => 
           {plannedList.map((item, idx) => (
             <div 
               key={item.id} 
-              className="bg-slate-950 p-4 rounded-xl border border-slate-850 space-y-3 relative group"
+              className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3 relative group"
               style={{ zIndex: plannedList.length - idx + 10 }}
             >
               <div className="flex items-center justify-between">
@@ -315,6 +361,12 @@ export const ParallelPlanner: React.FC<ParallelPlannerProps> = ({ recipes }) => 
 
       {/* Merged Process Table */}
       <ProcessTable consolidated={consolidated} effectivePlannedList={effectivePlannedList} />
+
+      {/* UI-OPT-3：各道料理獨立明細與佔比展開面板 */}
+      <DishBreakdownPanel
+        individualResults={individualResults}
+        totalMainPower={consolidated.totalMainPower}
+      />
 
       {/* KPI Dashboard (表格下方效益總結) */}
       <KpiSummary consolidated={consolidated} />

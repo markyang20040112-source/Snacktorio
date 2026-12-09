@@ -4,10 +4,13 @@ import { Plus, Edit2, Trash2, Search, X, Check, Droplet, Box } from 'lucide-reac
 import { SearchableSelect, SelectOptionGroup } from '../Common/SearchableSelect';
 import { ItemIcon } from '../Common/ItemIcon';
 import { IconUploader } from '../Common/IconUploader';
+import { useFeedback } from '../Common/FeedbackProvider';
 
 interface ItemManagerProps {
   items: Item[];
   onSave: (items: Item[]) => void;
+  onConfirmDelete?: (name: string) => Promise<boolean>;
+  onSafeRename?: (oldName: string, newName: string) => Promise<boolean>;
 }
 
 const COMMON_TAGS = ['熾熱', '過敏原', '遇熱凝固', '氣味刺鼻', '中毒', '發酵膨脹', '虛空底料'];
@@ -31,12 +34,20 @@ export const isItemFluid = (it: Item): boolean => {
   return false;
 };
 
-export const ItemManager: React.FC<ItemManagerProps> = ({ items, onSave }) => {
+export const ItemManager: React.FC<ItemManagerProps> = ({
+  items,
+  onSave,
+  onConfirmDelete,
+  onSafeRename,
+}) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [islandFilter, setIslandFilter] = useState('ALL');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'solid' | 'liquid'>('ALL');
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [isNew, setIsNew] = useState(false);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const { toast, confirm } = useFeedback();
 
   // Island selection & custom creation state
   const [isCustomIsland, setIsCustomIsland] = useState(false);
@@ -142,6 +153,8 @@ export const ItemManager: React.FC<ItemManagerProps> = ({ items, onSave }) => {
   const handleEdit = (it: Item) => {
     const isFluid = isItemFluid(it);
     setEditingItem({ ...it, isFluid });
+    setIsRenaming(false);
+    setRenameDraft(it.name);
 
     const isKnownIsland = dynamicIslands.includes(it.island);
     setIsCustomIsland(!isKnownIsland);
@@ -175,8 +188,11 @@ export const ItemManager: React.FC<ItemManagerProps> = ({ items, onSave }) => {
     setIsNew(true);
   };
 
-  const handleDelete = (name: string) => {
-    if (confirm(`確定要刪除食材/物品「${name}」嗎？`)) {
+  const handleDelete = async (name: string) => {
+    const ok = onConfirmDelete
+      ? await onConfirmDelete(name)
+      : await confirm({ title: '刪除食材/物品', message: `確定要刪除食材/物品「${name}」嗎？`, danger: true });
+    if (ok) {
       onSave(items.filter(it => it.name !== name));
     }
   };
@@ -237,7 +253,7 @@ export const ItemManager: React.FC<ItemManagerProps> = ({ items, onSave }) => {
 
     if (isNew) {
       if (items.some(it => it.name === itemToSave.name)) {
-        alert('已有相同名稱之食材物品！');
+        toast('已有相同名稱之食材物品！', 'warning');
         return;
       }
       onSave([...items, itemToSave]);
@@ -431,7 +447,21 @@ export const ItemManager: React.FC<ItemManagerProps> = ({ items, onSave }) => {
               {/* Row 1: Name and Island (Selection and Add New) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 relative z-40">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1">食材名稱</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-400">食材名稱</label>
+                    {!isNew && onSafeRename && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsRenaming(!isRenaming);
+                          setRenameDraft(editingItem.name);
+                        }}
+                        className="text-[11px] text-cyan-400 hover:underline"
+                      >
+                        {isRenaming ? '取消改名' : '安全改名'}
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="text"
                     required
@@ -441,6 +471,29 @@ export const ItemManager: React.FC<ItemManagerProps> = ({ items, onSave }) => {
                     placeholder="如：甜菜、生蛇蛋、番茄..."
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500 disabled:opacity-50"
                   />
+                  {!isNew && isRenaming && onSafeRename && (
+                    <div className="mt-2 flex items-center space-x-1.5">
+                      <input
+                        type="text"
+                        value={renameDraft}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        placeholder="輸入新名稱（同步全庫引用）..."
+                        className="flex-1 bg-slate-950 border border-cyan-500/50 rounded-lg px-2.5 py-1 text-xs text-cyan-100 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (await onSafeRename(editingItem.name, renameDraft)) {
+                            setEditingItem({ ...editingItem, name: renameDraft.trim() });
+                            setIsRenaming(false);
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold shrink-0"
+                      >
+                        套用改名
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -555,7 +608,7 @@ export const ItemManager: React.FC<ItemManagerProps> = ({ items, onSave }) => {
                     className={`flex items-center justify-center space-x-2 py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
                       !editingItem.isFluid
                         ? 'bg-amber-500/20 border-amber-500 text-amber-300 shadow-md ring-1 ring-amber-500/50'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-850 hover:text-slate-300'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800/80 hover:text-slate-300'
                     }`}
                   >
                     <Box className="w-4 h-4 text-amber-400" />
@@ -568,7 +621,7 @@ export const ItemManager: React.FC<ItemManagerProps> = ({ items, onSave }) => {
                     className={`flex items-center justify-center space-x-2 py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
                       editingItem.isFluid
                         ? 'bg-cyan-500/20 border-cyan-500 text-cyan-300 shadow-md ring-1 ring-cyan-500/50'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-850 hover:text-slate-300'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800/80 hover:text-slate-300'
                     }`}
                   >
                     <Droplet className="w-4 h-4 text-cyan-400" />

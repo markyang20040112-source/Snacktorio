@@ -3,6 +3,7 @@ import { SyncConfig } from '../../types';
 import { syncDataToGitHub, GitHubSyncResult } from '../../services/githubSync';
 import { RefreshCw, Key, GitBranch, Github, CheckCircle2, AlertCircle, Sparkles, Trash2 } from 'lucide-react';
 import { loadSyncConfig, saveSyncConfig, clearSyncConfig, DEFAULT_SYNC_CONFIG } from '../../services/syncConfigStore';
+import { useFeedback } from '../Common/FeedbackProvider';
 
 export const SyncSettings: React.FC = () => {
   const [config, setConfig] = useState<SyncConfig>(() => ({ ...DEFAULT_SYNC_CONFIG }));
@@ -10,6 +11,7 @@ export const SyncSettings: React.FC = () => {
   const [commitMessage, setCommitMessage] = useState('feat(data): update Snacktorio game databases from web workbench');
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState<GitHubSyncResult | null>(null);
+  const { toast } = useFeedback();
 
   useEffect(() => {
     const loaded = loadSyncConfig();
@@ -19,9 +21,10 @@ export const SyncSettings: React.FC = () => {
 
   const handleSaveConfig = () => {
     saveSyncConfig(config, rememberDevice);
-    alert(rememberDevice
+    toast(rememberDevice
       ? '✅ GitHub 同步設定已儲存至本機（此裝置長期保留）！'
-      : '✅ GitHub 同步設定已儲存（僅本分頁有效，關閉分頁自動清除）！'
+      : '✅ GitHub 同步設定已儲存（僅本分頁有效，關閉分頁自動清除）！',
+      'success'
     );
   };
 
@@ -30,12 +33,12 @@ export const SyncSettings: React.FC = () => {
     setConfig({ ...DEFAULT_SYNC_CONFIG });
     setRememberDevice(false);
     setSyncResult(null);
-    alert('🗑️ 已清除本機保存的 GitHub Token 與同步設定。');
+    toast('🗑️ 已清除本機保存的 GitHub Token 與同步設定。', 'info');
   };
 
   const handleTriggerSync = async (force: boolean = false) => {
     if (!config.githubToken || !config.repoOwner || !config.repoName) {
-      alert('請先填寫 GitHub Token、使用者名稱與倉庫名稱！');
+      toast('請先填寫 GitHub Token、使用者名稱與倉庫名稱！', 'warning');
       return;
     }
     setIsSyncing(true);

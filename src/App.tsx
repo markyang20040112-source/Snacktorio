@@ -1,18 +1,34 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { Header } from './components/Header';
-import { ParallelPlanner } from './components/ParallelPlanner/ParallelPlanner';
-import { DataManager } from './components/DataManager/DataManager';
-import { SyncSettings } from './components/DataManager/SyncSettings';
 import { SandboxSimulator } from './components/Sandbox/SandboxSimulator';
 import { dataService } from './services/dataService';
 import { useAppData } from './services/useAppData';
 import { ExternalLink } from 'lucide-react';
 import { DynamicBackground } from './components/Common/DynamicBackground';
 import { DataConflictModal } from './components/Common/DataConflictModal';
+import { ErrorBoundary } from './components/Common/ErrorBoundary';
+import { useFeedback } from './components/Common/FeedbackProvider';
+
+const ParallelPlanner = lazy(() =>
+  import('./components/ParallelPlanner/ParallelPlanner').then(m => ({ default: m.ParallelPlanner }))
+);
+const DataManager = lazy(() =>
+  import('./components/DataManager/DataManager').then(m => ({ default: m.DataManager }))
+);
+const SyncSettings = lazy(() =>
+  import('./components/DataManager/SyncSettings').then(m => ({ default: m.SyncSettings }))
+);
+
+const TabLoadingFallback: React.FC = () => (
+  <div className="flex items-center justify-center py-20 text-xs text-slate-400 font-mono">
+    正在載入模組…
+  </div>
+);
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'sandbox' | 'calculator' | 'data' | 'sync'>('sandbox');
   const { machines, items, intermediate, recipes, versionConflict } = useAppData();
+  const { toast } = useFeedback();
 
   const handleExportConflictBackup = () => {
     const jsonStr = dataService.exportAllData();
@@ -41,29 +57,43 @@ export const App: React.FC = () => {
 
         <main className={`flex-1 w-full mx-auto ${activeTab === 'sandbox' ? 'max-w-[1800px] px-2 sm:px-4 py-4' : 'max-w-7xl px-4 sm:px-6 lg:px-8 py-8'}`}>
           {activeTab === 'sandbox' && (
-            <SandboxSimulator
-              machines={machines}
-              items={items}
-              intermediate={intermediate}
-              recipes={recipes}
-            />
+            <ErrorBoundary key="sandbox" tabName="沙盒模擬器">
+              <SandboxSimulator
+                machines={machines}
+                items={items}
+                intermediate={intermediate}
+                recipes={recipes}
+              />
+            </ErrorBoundary>
           )}
 
           {activeTab === 'calculator' && (
-            <ParallelPlanner recipes={recipes} />
+            <ErrorBoundary key="calculator" tabName="產線計算機">
+              <Suspense fallback={<TabLoadingFallback />}>
+                <ParallelPlanner recipes={recipes} />
+              </Suspense>
+            </ErrorBoundary>
           )}
 
           {activeTab === 'data' && (
-            <DataManager
-              machines={machines}
-              items={items}
-              intermediate={intermediate}
-              recipes={recipes}
-            />
+            <ErrorBoundary key="data" tabName="資料工作台">
+              <Suspense fallback={<TabLoadingFallback />}>
+                <DataManager
+                  machines={machines}
+                  items={items}
+                  intermediate={intermediate}
+                  recipes={recipes}
+                />
+              </Suspense>
+            </ErrorBoundary>
           )}
 
           {activeTab === 'sync' && (
-            <SyncSettings />
+            <ErrorBoundary key="sync" tabName="雲端同步">
+              <Suspense fallback={<TabLoadingFallback />}>
+                <SyncSettings />
+              </Suspense>
+            </ErrorBoundary>
           )}
         </main>
 
@@ -111,11 +141,11 @@ export const App: React.FC = () => {
           conflict={versionConflict}
           onUseBundled={() => {
             const res = dataService.resolveConflictUseBundled();
-            if (!res.ok && res.error) alert(res.error);
+            if (!res.ok && res.error) toast(res.error, 'error');
           }}
           onKeepLocal={() => {
             const res = dataService.resolveConflictKeepLocal();
-            if (!res.ok && res.error) alert(res.error);
+            if (!res.ok && res.error) toast(res.error, 'error');
           }}
           onExportBackup={handleExportConflictBackup}
         />

@@ -6,6 +6,7 @@ import initialCalcDb from '../data/calculatorDb.json';
 import { Machine, Item, IntermediateRecipe, Recipe, CalculatorProcess, CalculatorMaterial } from '../types';
 import { computeDatasetHash, computeNamedListDiff, hashString64, DataVersionConflict } from '../core/dataHash';
 import { runDataLint } from '../core/dataLint';
+import { renameEntityCascade } from '../core/referenceGuard';
 
 export const STORAGE_KEYS = {
   MACHINES: 'snacktorio_machines_v1',
@@ -626,6 +627,71 @@ class DataService {
     this.versionConflict = null;
     this.commitState();
     return { ok: true };
+  }
+
+  /**
+   * UI-OPT-1：一鍵安全改名並級聯更新全庫所有配方、物品與計算機引用
+   */
+  public async applyCascadeRename(
+    kind: 'item' | 'machine' | 'intermediate',
+    oldName: string,
+    newName: string
+  ): Promise<SaveResult & { updatedRefsCount: number }> {
+    const from = oldName.trim();
+    const to = newName.trim();
+    if (!from || !to) {
+      return { ok: false, error: '名稱不可為空。', updatedRefsCount: 0 };
+    }
+    if (from === to) {
+      return { ok: false, error: '新名稱與原名稱相同。', updatedRefsCount: 0 };
+    }
+
+    const existsInTarget =
+      kind === 'machine' ? this.machines.some(m => m.name === to)
+        : kind === 'item' ? this.items.some(it => it.name === to)
+          : this.intermediate.some(ir => ir.name === to);
+    if (existsInTarget) {
+      return { ok: false, error: `已存在相同名稱「${to}」，無法改名。`, updatedRefsCount: 0 };
+    }
+
+    const next = renameEntityCascade(kind, from, to, {
+      machines: this.machines,
+      items: this.items,
+      intermediate: this.intermediate,
+      recipes: this.recipes,
+      calcProcesses: this.calcProcesses,
+      calcMaterials: this.calcMaterials,
+    });
+
+    const writeRes = this.safeWriteStorage([
+      [STORAGE_KEYS.MACHINES, JSON.stringify(next.machines)],
+      [STORAGE_KEYS.ITEMS, JSON.stringify(next.items)],
+      [STORAGE_KEYS.INTERMEDIATE, JSON.stringify(next.intermediate)],
+      [STORAGE_KEYS.RECIPES, JSON.stringify(next.recipes)],
+      [STORAGE_KEYS.CALC_DB, JSON.stringify({ processes: next.calcProcesses, materials: next.calcMaterials })],
+      [STORAGE_KEYS.BASE_DATA_HASH, BUNDLED_DATA_HASH],
+    ]);
+    if (!writeRes.ok) {
+      return { ...writeRes, updatedRefsCount: 0 };
+    }
+
+    this.machines = next.machines;
+    this.items = next.items;
+    this.intermediate = next.intermediate;
+    this.recipes = next.recipes;
+    this.calcProcesses = next.calcProcesses;
+    this.calcMaterials = next.calcMaterials;
+    this.commitState();
+
+    const diskSaved = await this.tryLocalDiskSave({
+      machines: this.machines,
+      items: this.items,
+      intermediateRecipes: this.intermediate,
+      recipes: this.recipes,
+      calculatorDb: { processes: this.calcProcesses, materials: this.calcMaterials },
+    });
+
+    return { ok: true, diskSaved, updatedRefsCount: next.updatedRefsCount };
   }
 }
 

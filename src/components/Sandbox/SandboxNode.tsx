@@ -20,7 +20,7 @@ interface SandboxNodeProps {
   onEndConnect: (nodeId: string, portId: string, isOutput: boolean, e: React.MouseEvent) => void;
 }
 
-export const SandboxNode: React.FC<SandboxNodeProps> = ({
+const SandboxNodeImpl: React.FC<SandboxNodeProps> = ({
   node,
   isSelected,
   glowMode = null,
@@ -71,7 +71,7 @@ export const SandboxNode: React.FC<SandboxNodeProps> = ({
         transform: `translate(${node.x}px, ${node.y}px)`,
         touchAction: 'none'
       }}
-      className={`absolute w-72 rounded-2xl border shadow-xl backdrop-blur-md transition-all duration-300 select-none group cursor-move ${isDimmed ? 'opacity-25' : 'opacity-100'} ${borderClass}`}
+      className={`absolute w-72 rounded-2xl border shadow-xl backdrop-blur-md transition-opacity duration-150 select-none group cursor-move ${isDimmed ? 'opacity-25' : 'opacity-100'} ${borderClass}`}
       onMouseDown={(e) => onSelect(node.id, e)}
       onMouseEnter={() => onNodeMouseEnter?.(node.id)}
       onMouseLeave={() => onNodeMouseLeave?.(node.id)}
@@ -562,3 +562,5 @@ export const SandboxNode: React.FC<SandboxNodeProps> = ({
     </div>
   );
 };
+
+export const SandboxNode = React.memo(SandboxNodeImpl);

@@ -17,7 +17,7 @@ export interface PlannedDish {
 }
 
 type PowerMode = 'regular' | 'overclock';
-type DishResult = PlannedDish & { calc: CalculationResult | null };
+export type DishResult = PlannedDish & { calc: CalculationResult | null };
 
 function consolidatePlan(
   individualResults: DishResult[],

@@ -3,6 +3,7 @@ import { SandboxBlueprint, SandboxNodeData, SandboxConnection, SandboxPlanConfig
 import { sandboxBlueprintService } from '../../services/sandboxBlueprintService';
 import { loadSyncConfig, saveSyncConfig, clearSyncConfig, DEFAULT_SYNC_CONFIG } from '../../services/syncConfigStore';
 import { SyncConfig } from '../../types';
+import { useFeedback } from '../Common/FeedbackProvider';
 import type { GitHubSyncResult } from '../../services/githubSync';
 import {
   FolderKanban,
@@ -73,6 +74,7 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
   const [gitConfig, setGitConfig] = useState<SyncConfig>(() => ({ ...DEFAULT_SYNC_CONFIG }));
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { toast, confirm } = useFeedback();
 
   // 載入藍圖列表與 Git 設定
   const refreshList = () => {
@@ -85,8 +87,13 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
       const loaded = loadSyncConfig();
       setGitConfig(loaded.config);
       setRememberDevice(loaded.rememberDevice);
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') onClose();
+      };
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
     }
-  }, [isOpen]);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -113,8 +120,12 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
   };
 
   // 覆寫目前開啟中的專案
-  const handleOverwriteCurrent = (bp: SandboxBlueprint) => {
-    if (window.confirm(`確定要將目前畫布內容覆寫至「${bp.name}」嗎？`)) {
+  const handleOverwriteCurrent = async (bp: SandboxBlueprint) => {
+    if (await confirm({
+      title: '覆寫產線專案',
+      message: `確定要將目前畫布內容覆寫至「${bp.name}」嗎？`,
+      confirmLabel: '確定覆寫'
+    })) {
       const updated = sandboxBlueprintService.saveBlueprint({
         name: bp.name,
         description: bp.description,
@@ -140,9 +151,14 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
   };
 
   // 刪除專案
-  const handleDelete = (id: string, name: string, e: React.MouseEvent) => {
+  const handleDelete = async (id: string, name: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (window.confirm(`確定要刪除產線專案「${name}」嗎？（此動作無法復原）`)) {
+    if (await confirm({
+      title: '刪除產線專案',
+      message: `確定要刪除產線專案「${name}」嗎？（此動作無法復原）`,
+      confirmLabel: '確定刪除',
+      danger: true
+    })) {
       sandboxBlueprintService.deleteBlueprint(id);
       refreshList();
     }
@@ -179,7 +195,7 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
       const content = event.target?.result as string;
       if (content) {
         const result = sandboxBlueprintService.importBlueprintsJson(content);
-        alert(result.message);
+        toast(result.message, result.success ? 'success' : 'error');
         if (result.success) {
           refreshList();
         }
@@ -223,8 +239,14 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn"
+      onClick={onClose}
+    >
       <div 
+        role="dialog"
+        aria-modal="true"
+        aria-label="產線專案庫"
         className="w-full max-w-4xl max-h-[90vh] bg-[#0c141a] border border-[#1e3240] rounded-3xl shadow-2xl flex flex-col overflow-hidden text-slate-200"
         onClick={(e) => e.stopPropagation()}
       >
@@ -250,6 +272,7 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
           <button
             onClick={onClose}
             className="p-2 text-slate-400 hover:text-slate-100 hover:bg-slate-800 rounded-xl transition-colors"
+            aria-label="關閉專案庫彈窗"
           >
             <X className="w-5 h-5" />
           </button>
@@ -260,8 +283,13 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
           <div className="flex items-center space-x-2">
             {/* 新增空白專案按鈕 */}
             <button
-              onClick={() => {
-                if (currentNodes.length > 0 && !window.confirm('確定要建立全新空白專案嗎？當前畫布未儲存的變更將被清空。')) {
+              onClick={async () => {
+                if (currentNodes.length > 0 && !(await confirm({
+                  title: '建立空白專案',
+                  message: '確定要建立全新空白專案嗎？當前畫布未儲存的變更將被清空。',
+                  confirmLabel: '建立空白專案',
+                  danger: true
+                }))) {
                   return;
                 }
                 const blankBp: SandboxBlueprint = {
@@ -457,7 +485,7 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
                     clearSyncConfig();
                     setGitConfig({ ...DEFAULT_SYNC_CONFIG });
                     setRememberDevice(false);
-                    alert('🗑️ 已清除 GitHub Token 與同步設定。');
+                    toast('🗑️ 已清除 GitHub Token 與同步設定。', 'info');
                   }}
                   className="px-2.5 py-1 bg-slate-900 hover:bg-rose-950/50 text-slate-400 hover:text-rose-300 border border-slate-800 rounded-xl text-xs transition-colors"
                 >
@@ -467,7 +495,7 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
                   onClick={() => {
                     saveSyncConfig(gitConfig, rememberDevice);
                     setShowGitConfig(false);
-                    alert('✅ GitHub 同步設定已儲存！');
+                    toast('✅ GitHub 同步設定已儲存！', 'success');
                   }}
                   className="px-3 py-1 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-xl text-xs transition-colors"
                 >

@@ -21,7 +21,7 @@ interface SandboxCatalogSidebarProps {
 }
 
 /** 左側可折疊物資庫 (純資料庫驅動，自適應未來任何新配方)：點擊卡片即放置到畫布 */
-export const SandboxCatalogSidebar: React.FC<SandboxCatalogSidebarProps> = ({
+const SandboxCatalogSidebarImpl: React.FC<SandboxCatalogSidebarProps> = ({
   machines,
   items,
   intermediate,
@@ -425,3 +425,5 @@ export const SandboxCatalogSidebar: React.FC<SandboxCatalogSidebarProps> = ({
     </div>
   );
 };
+
+export const SandboxCatalogSidebar = React.memo(SandboxCatalogSidebarImpl);

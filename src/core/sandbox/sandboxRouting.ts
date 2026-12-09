@@ -1,13 +1,12 @@
 import { SandboxNodeData } from './sandboxTypes';
+import { estimateNodeBounds, NodeBounds } from './sandboxGeometry';
 
 export interface Point {
   x: number;
   y: number;
 }
 
-interface NodeBounds {
-  left: number;
-  right: number;
+export interface FactoryBounds {
   top: number;
   bottom: number;
 }
@@ -22,37 +21,29 @@ export function createBoundsLookup(): BoundsLookup {
   return node => {
     let b = cache.get(node);
     if (!b) {
-      b = getNodeBounds(node);
+      b = estimateNodeBounds(node);
       cache.set(node, b);
     }
     return b;
   };
 }
 
-/**
- * 取得節點實體碰撞邊界（AABB 帶安全邊距）
- */
-function getNodeBounds(node: SandboxNodeData): NodeBounds {
-  const width = 288;
-  let estimatedHeight = 220;
-  if (node.machineName === '自動廚師機') {
-    estimatedHeight = 360;
-  } else if (node.type === 'splitter') {
-    estimatedHeight = node.splitterMode === 'custom' ? 440 : 280;
-  } else if (node.type === 'pump' || node.type === 'environment_pool') {
-    estimatedHeight = 220;
-  } else {
-    const portCount = Math.max(node.inputs.length, node.outputs.length);
-    const hasWarnings = (node.efficiency < 1.0) || node.inputs.some(p => p.isDeficit) || !!node.statusNote;
-    estimatedHeight = Math.max(220, 180 + portCount * 28 + (hasWarnings ? 55 : 0));
+/** 整批預先計算全廠最高/最低外框（避免每條避障連線各自掃描一次全體節點） */
+export function computeFactoryBounds(
+  allNodes: SandboxNodeData[],
+  boundsOf: BoundsLookup = createBoundsLookup()
+): FactoryBounds {
+  if (!allNodes || allNodes.length === 0) {
+    return { top: 80, bottom: 1200 };
   }
-
-  return {
-    left: node.x - 12,
-    right: node.x + width + 12,
-    top: node.y - 12,
-    bottom: node.y + estimatedHeight + 16
-  };
+  let top = Infinity;
+  let bottom = -Infinity;
+  for (const n of allNodes) {
+    const b = boundsOf(n);
+    if (b.top < top) top = b.top;
+    if (b.bottom > bottom) bottom = b.bottom;
+  }
+  return { top, bottom };
 }
 
 /**
@@ -126,6 +117,8 @@ export interface RoutingOptions {
   corridorTrack?: number;
   /** 批次共用之邊界快取 (createBoundsLookup)；省略時單次呼叫內自建 */
   boundsOf?: BoundsLookup;
+  /** 整批預先算好之全廠上下邊界 (computeFactoryBounds)，避免於逐條連線中重複掃描 */
+  factoryBounds?: FactoryBounds;
 }
 
 /**
@@ -293,12 +286,9 @@ export function computeOrthogonalPath(
     const allObstacleBottom = intermediateObstacles.length > 0
       ? Math.max(...intermediateObstacles.map(n => boundsOf(n).bottom))
       : 1200;
-    const factoryTop = (allNodes && allNodes.length > 0)
-      ? Math.min(...allNodes.map(n => boundsOf(n).top))
-      : 80;
-    const factoryBottom = (allNodes && allNodes.length > 0)
-      ? Math.max(...allNodes.map(n => boundsOf(n).bottom))
-      : 1200;
+    const resolvedFactory = opts.factoryBounds ?? computeFactoryBounds(allNodes || [], boundsOf);
+    const factoryTop = resolvedFactory.top;
+    const factoryBottom = resolvedFactory.bottom;
 
     candidateList.push(Math.max(20, allObstacleTop - offset));
     candidateList.push(allObstacleBottom + offset);

@@ -6,6 +6,8 @@ import { IntermediateManager } from './IntermediateManager';
 import { RecipeManager } from './RecipeManager';
 import { Download, Upload, RotateCcw, CheckCircle, AlertTriangle, Info, X } from 'lucide-react';
 import { dataService, SaveResult } from '../../services/dataService';
+import { findEntityReferences, EntityKind } from '../../core/referenceGuard';
+import { useFeedback } from '../Common/FeedbackProvider';
 
 interface DataManagerProps {
   machines: Machine[];
@@ -25,6 +27,7 @@ export const DataManager: React.FC<DataManagerProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lintWarnings, setLintWarnings] = useState<string[]>([]);
   const [calcDbLinkedDish, setCalcDbLinkedDish] = useState<string | null>(null);
+  const { toast, confirm } = useFeedback();
 
   const showStatus = (msg: string) => {
     setErrorMessage(null);
@@ -101,6 +104,45 @@ export const DataManager: React.FC<DataManagerProps> = ({
     showStatus('📥 已成功下載全庫 JSON 備份檔！');
   };
 
+  const confirmDeleteWithRefs = async (kind: EntityKind, name: string, label: string): Promise<boolean> => {
+    const refs = findEntityReferences(kind, name, { machines, items, intermediate, recipes });
+    const details = refs.slice(0, 12).map(r => `[${r.table}] ${r.target}（${r.field}）`);
+    if (refs.length > 12) details.push(`…另有 ${refs.length - 12} 處引用`);
+    return confirm({
+      title: `刪除${label}：${name}`,
+      message: refs.length > 0
+        ? `目前全庫共有 ${refs.length} 處引用到「${name}」，刪除後對應欄位將無法匹配，確定仍要刪除嗎？`
+        : `確定要刪除${label}「${name}」嗎？（目前無其他配方或物品引用）`,
+      details: details.length > 0 ? details : undefined,
+      confirmLabel: '確定刪除',
+      danger: true,
+    });
+  };
+
+  const handleSafeRename = async (kind: 'item' | 'machine' | 'intermediate', oldName: string, newName: string): Promise<boolean> => {
+    const trimmed = newName.trim();
+    if (!trimmed || trimmed === oldName) return false;
+    const refs = findEntityReferences(kind, oldName, { machines, items, intermediate, recipes });
+    const details = refs.slice(0, 10).map(r => `[${r.table}] ${r.target}（${r.field}）`);
+    if (refs.length > 10) details.push(`…另有 ${refs.length - 10} 處引用`);
+    const ok = await confirm({
+      title: `一鍵安全改名：${oldName} ➔ ${trimmed}`,
+      message: refs.length > 0
+        ? `將會把「${oldName}」更名為「${trimmed}」，並自動同步更新全庫 ${refs.length} 處引用，確定執行嗎？`
+        : `將會把「${oldName}」更名為「${trimmed}」，確定執行嗎？`,
+      details: details.length > 0 ? details : undefined,
+      confirmLabel: '確認改名並同步',
+    });
+    if (!ok) return false;
+    const res = await dataService.applyCascadeRename(kind, oldName, trimmed);
+    if (!res.ok) {
+      toast(res.error || '改名失敗', 'error');
+      return false;
+    }
+    toast(`✅ 已更名為「${trimmed}」（同步更新 ${res.updatedRefsCount} 處引用）！`, 'success');
+    return true;
+  };
+
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -112,17 +154,21 @@ export const DataManager: React.FC<DataManagerProps> = ({
         setLintWarnings([]);
         showStatus('🎉 JSON 備份資料已成功匯入！');
       } else {
-        const detail = res.issues?.length ? `\n\n${res.issues.slice(0, 8).join('\n')}` : '';
         setErrorMessage(`${res.error || '匯入失敗'}${res.issues?.length ? `（首項：${res.issues[0]}）` : ''}`);
-        alert(`${res.error || '匯入失敗：JSON 格式不正確。'}${detail}`);
+        toast(res.error || '匯入失敗：JSON 格式不正確。', 'error');
       }
     };
     reader.readAsText(file);
     e.target.value = '';
   };
 
-  const handleReset = () => {
-    if (confirm('確定要清除所有自訂修改，並恢復為遊戲初始預設資料嗎？')) {
+  const handleReset = async () => {
+    if (await confirm({
+      title: '重置為預設資料',
+      message: '確定要清除所有自訂修改，並恢復為遊戲初始預設資料嗎？',
+      confirmLabel: '確定重置',
+      danger: true,
+    })) {
       const res = dataService.resetToDefault();
       if (res.ok) {
         setLintWarnings([]);
@@ -189,14 +235,14 @@ export const DataManager: React.FC<DataManagerProps> = ({
         <div className="flex items-center space-x-2 text-xs">
           <button
             onClick={handleExportJson}
-            className="flex items-center space-x-1 px-3 py-2 bg-slate-950 hover:bg-slate-850 text-slate-300 rounded-xl border border-slate-800 transition-colors"
+            className="flex items-center space-x-1 px-3 py-2 bg-slate-950 hover:bg-slate-800/80 text-slate-300 rounded-xl border border-slate-800 transition-colors"
             title="下載全庫 JSON 備份檔"
           >
             <Download className="w-3.5 h-3.5" />
             <span>匯出 JSON</span>
           </button>
 
-          <label className="flex items-center space-x-1 px-3 py-2 bg-slate-950 hover:bg-slate-850 text-slate-300 rounded-xl border border-slate-800 transition-colors cursor-pointer" title="匯入 JSON 備份檔">
+          <label className="flex items-center space-x-1 px-3 py-2 bg-slate-950 hover:bg-slate-800/80 text-slate-300 rounded-xl border border-slate-800 transition-colors cursor-pointer" title="匯入 JSON 備份檔">
             <Upload className="w-3.5 h-3.5" />
             <span>匯入 JSON</span>
             <input type="file" accept=".json" onChange={handleImportJson} className="hidden" />
@@ -293,6 +339,7 @@ export const DataManager: React.FC<DataManagerProps> = ({
           items={items}
           intermediate={intermediate}
           onSave={handleSaveRecipes}
+          onConfirmDelete={(name) => confirmDeleteWithRefs('recipe', name, '終端料理')}
         />
       )}
 
@@ -302,6 +349,8 @@ export const DataManager: React.FC<DataManagerProps> = ({
           machines={machines}
           items={items}
           onSave={handleSaveIntermediate}
+          onConfirmDelete={(name) => confirmDeleteWithRefs('intermediate', name, '中間配方')}
+          onSafeRename={(oldName, newName) => handleSafeRename('intermediate', oldName, newName)}
         />
       )}
 
@@ -309,6 +358,8 @@ export const DataManager: React.FC<DataManagerProps> = ({
         <ItemManager
           items={items}
           onSave={handleSaveItems}
+          onConfirmDelete={(name) => confirmDeleteWithRefs('item', name, '食材／物品')}
+          onSafeRename={(oldName, newName) => handleSafeRename('item', oldName, newName)}
         />
       )}
 
@@ -316,6 +367,8 @@ export const DataManager: React.FC<DataManagerProps> = ({
         <MachineManager
           machines={machines}
           onSave={handleSaveMachines}
+          onConfirmDelete={(name) => confirmDeleteWithRefs('machine', name, '機器設備')}
+          onSafeRename={(oldName, newName) => handleSafeRename('machine', oldName, newName)}
         />
       )}
     </div>

@@ -60,11 +60,27 @@ export const DynamicBackground: React.FC = () => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [nextIndex, setNextIndex] = useState(1);
   const [isCrossfading, setIsCrossfading] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  );
+  const [isPlaying, setIsPlaying] = useState<boolean>(() =>
+    !(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  );
   const [currentOrigin, setCurrentOrigin] = useState('50% 50%');
   const [nextOrigin, setNextOrigin] = useState('20% 25%');
   const [showControls, setShowControls] = useState(false);
   const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e: MediaQueryListEvent) => {
+      setPrefersReducedMotion(e.matches);
+      if (e.matches) setIsPlaying(false);
+    };
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
 
   // Pick a random origin that is different from previous
   const getRandomOrigin = (prev: string): string => {
@@ -136,9 +152,11 @@ export const DynamicBackground: React.FC = () => {
           style={{
             backgroundImage: `url('${currentScene.src}')`,
             transformOrigin: currentOrigin,
-            transform: isCrossfading ? 'scale(1.18)' : 'scale(1.04)',
-            transition: 'transform 12s cubic-bezier(0.25, 1, 0.5, 1), opacity 2.5s ease-in-out',
-            willChange: 'transform, opacity'
+            transform: prefersReducedMotion ? 'scale(1.04)' : (isCrossfading ? 'scale(1.18)' : 'scale(1.04)'),
+            transition: prefersReducedMotion
+              ? 'opacity 0.5s ease-in-out'
+              : 'transform 12s cubic-bezier(0.25, 1, 0.5, 1), opacity 2.5s ease-in-out',
+            willChange: prefersReducedMotion ? 'opacity' : 'transform, opacity'
           }}
         />
 

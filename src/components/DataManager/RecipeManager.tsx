@@ -3,24 +3,28 @@ import { Recipe, Item, IntermediateRecipe } from '../../types';
 import { SearchableSelect, SelectOptionGroup } from '../Common/SearchableSelect';
 import { Plus, Edit2, Trash2, Search, X, Check } from 'lucide-react';
 import { ItemIcon } from '../Common/ItemIcon';
+import { useFeedback } from '../Common/FeedbackProvider';
 
 interface RecipeManagerProps {
   recipes: Recipe[];
   items: Item[];
   intermediate: IntermediateRecipe[];
   onSave: (recipes: Recipe[]) => void;
+  onConfirmDelete?: (name: string) => Promise<boolean>;
 }
 
 export const RecipeManager: React.FC<RecipeManagerProps> = ({
   recipes,
   items,
   intermediate,
-  onSave
+  onSave,
+  onConfirmDelete,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [islandFilter, setIslandFilter] = useState('ALL');
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
   const [isNew, setIsNew] = useState(false);
+  const { toast, confirm } = useFeedback();
 
   // Custom input states for Island and Fluid
   const [isCustomIsland, setIsCustomIsland] = useState(false);
@@ -277,8 +281,11 @@ export const RecipeManager: React.FC<RecipeManagerProps> = ({
     setCustomFluidInput('');
   };
 
-  const handleDelete = (name: string) => {
-    if (confirm(`確定要刪除料理「${name}」嗎？`)) {
+  const handleDelete = async (name: string) => {
+    const ok = onConfirmDelete
+      ? await onConfirmDelete(name)
+      : await confirm({ title: '刪除終端料理', message: `確定要刪除料理「${name}」嗎？`, danger: true });
+    if (ok) {
       onSave(recipes.filter(r => r.name !== name));
     }
   };
@@ -306,7 +313,7 @@ export const RecipeManager: React.FC<RecipeManagerProps> = ({
 
     const finalIsland = isCustomIsland ? customIslandInput.trim() : (editingRecipe.island || '').trim();
     if (!finalIsland) {
-      alert('請選擇或填寫所屬島嶼！');
+      toast('請選擇或填寫所屬島嶼！', 'warning');
       return;
     }
 
@@ -334,7 +341,7 @@ export const RecipeManager: React.FC<RecipeManagerProps> = ({
 
     if (isNew) {
       if (recipes.some(r => r.name === toSave.name)) {
-        alert('已有相同名稱之終端料理！');
+        toast('已有相同名稱之終端料理！', 'warning');
         return;
       }
       onSave([...recipes, toSave]);

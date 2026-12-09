@@ -9,23 +9,31 @@ import { IconUploader } from '../Common/IconUploader';
 import { deriveMachineFormConfig } from './machineFormConfig';
 import { EntityModal } from './EntityModal';
 import { InputRowsEditor } from './InputRowsEditor';
+import { useFeedback } from '../Common/FeedbackProvider';
 
 interface IntermediateManagerProps {
   intermediate: IntermediateRecipe[];
   machines: Machine[];
   items: Item[];
   onSave: (recipes: IntermediateRecipe[]) => void;
+  onConfirmDelete?: (name: string) => Promise<boolean>;
+  onSafeRename?: (oldName: string, newName: string) => Promise<boolean>;
 }
 
 export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
   intermediate,
   machines,
   items,
-  onSave
+  onSave,
+  onConfirmDelete,
+  onSafeRename,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [editingRecipe, setEditingRecipe] = useState<IntermediateRecipe | null>(null);
   const [isNew, setIsNew] = useState(false);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const { toast, confirm } = useFeedback();
 
   // 由資料推導所有流體名稱集合（環境流體 + 配方 fluidType + 液體產出機台 + items.isFluid）
   const fluidNames = useMemo(() => {
@@ -170,6 +178,8 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
   const handleEdit = (r: IntermediateRecipe) => {
     setEditingRecipe(JSON.parse(JSON.stringify(r)));
     setIsNew(false);
+    setIsRenaming(false);
+    setRenameDraft(r.name);
   };
 
   const handleCreate = () => {
@@ -203,8 +213,11 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
     });
   };
 
-  const handleDelete = (name: string) => {
-    if (confirm(`確定要刪除中間配方「${name}」嗎？`)) {
+  const handleDelete = async (name: string) => {
+    const ok = onConfirmDelete
+      ? await onConfirmDelete(name)
+      : await confirm({ title: '刪除中間配方', message: `確定要刪除中間配方「${name}」嗎？`, danger: true });
+    if (ok) {
       onSave(intermediate.filter(r => r.name !== name));
     }
   };
@@ -215,7 +228,7 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
 
     if (isNew) {
       if (intermediate.some(r => r.name === editingRecipe.name)) {
-        alert('已有相同名稱之中間配方！');
+        toast('已有相同名稱之中間配方！', 'warning');
         return;
       }
       onSave([...intermediate, editingRecipe]);
@@ -366,8 +379,19 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-xs font-semibold text-slate-400">產物製品名稱</label>
-                <div className="flex items-center space-x-1.5 whitespace-nowrap">
-                  <span className="text-[11px] text-slate-500">判定型態:</span>
+                <div className="flex items-center space-x-2 whitespace-nowrap">
+                  {!isNew && onSafeRename && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsRenaming(!isRenaming);
+                        setRenameDraft(editingRecipe.name);
+                      }}
+                      className="text-[11px] text-cyan-400 hover:underline"
+                    >
+                      {isRenaming ? '取消改名' : '安全改名'}
+                    </button>
+                  )}
                   <span
                     className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold border ${
                       editingIsFluid
@@ -389,6 +413,29 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
                 placeholder="如：生史萊姆肉丸、甘酒、芝士碎..."
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500 disabled:opacity-50"
               />
+              {!isNew && isRenaming && onSafeRename && (
+                <div className="mt-2 flex items-center space-x-1.5">
+                  <input
+                    type="text"
+                    value={renameDraft}
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    placeholder="輸入新產物名稱（同步全庫引用）..."
+                    className="flex-1 bg-slate-950 border border-cyan-500/50 rounded-lg px-2.5 py-1 text-xs text-cyan-100 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (await onSafeRename(editingRecipe.name, renameDraft)) {
+                        setEditingRecipe({ ...editingRecipe, name: renameDraft.trim() });
+                        setIsRenaming(false);
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold shrink-0"
+                  >
+                    套用改名
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="relative">

@@ -22,6 +22,7 @@ interface UseSandboxClipboardParams {
   flashFeedback: (msg: string, ms?: number) => void;
   recipes: Recipe[];
   intermediate: IntermediateRecipe[];
+  onBeforePaste?: () => void;
 }
 
 export function useSandboxClipboard({
@@ -42,6 +43,7 @@ export function useSandboxClipboard({
   flashFeedback,
   recipes,
   intermediate,
+  onBeforePaste,
 }: UseSandboxClipboardParams) {
   const [clipboardData, setClipboardData] = useState<{ nodes: SandboxNodeData[]; connections: SandboxConnection[] } | null>(null);
 
@@ -96,6 +98,7 @@ export function useSandboxClipboard({
     const { nodes: newNodes, connections: newConns } =
       cloneSubgraph(clipNodes, clipConns, offsetX, offsetY, 6, recipes, intermediate);
 
+    onBeforePaste?.();
     setNodes(prev => [...prev, ...newNodes]);
     setConnections(prev => [...prev, ...newConns]);
     const pastedIds = newNodes.map(n => n.id);

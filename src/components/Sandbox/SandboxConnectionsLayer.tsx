@@ -1,6 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { SandboxConnection, SandboxNodeData } from '../../core/sandbox/sandboxTypes';
-import { computeOrthogonalPath, createBoundsLookup } from '../../core/sandbox/sandboxRouting';
+import { computeOrthogonalPath, createBoundsLookup, computeFactoryBounds } from '../../core/sandbox/sandboxRouting';
 
 export interface ConnectingSource {
   nodeId: string;
@@ -24,6 +24,8 @@ interface SandboxConnectionsLayerProps {
   onHoverConnection?: (connId: string | null) => void;
   inspectedNodeId?: string | null;
   isFocusDimActive?: boolean;
+  /** 正在拖曳中的節點 ID 集合；拖曳期間僅重算相連管線，其餘管線沿用快取路徑 */
+  draggingNodeIds?: Set<string> | null;
 }
 
 /** 已完成走線計算之連線 (僅依連線 / 端口座標 / 節點變動重算；懸停、拉線、平移不重算) */
@@ -48,8 +50,11 @@ const SandboxConnectionsLayerImpl: React.FC<SandboxConnectionsLayerProps> = ({
   hoveredConnId = null,
   onHoverConnection,
   inspectedNodeId = null,
-  isFocusDimActive = false
+  isFocusDimActive = false,
+  draggingNodeIds = null
 }) => {
+  const prevRoutedMapRef = useRef<Map<string, { sig: string; item: RoutedConnection }>>(new Map());
+
   const routed = useMemo<RoutedConnection[]>(() => {
     // 預先為多條流體或長距跨欄連線分配獨立高空/地下通道軌道 (Corridor Tracks)
     const topTrackMap = new Map<string, number>();
@@ -66,10 +71,13 @@ const SandboxConnectionsLayerImpl: React.FC<SandboxConnectionsLayerProps> = ({
       }
     });
 
-    // 同一批次共用節點邊界快取
+    // 同一批次共用節點邊界與全廠上下外框快取
     const boundsOf = createBoundsLookup();
+    const factoryBounds = computeFactoryBounds(allNodes, boundsOf);
+    const isDragging = Boolean(draggingNodeIds && draggingNodeIds.size > 0);
+    const nextCache = new Map<string, { sig: string; item: RoutedConnection }>();
 
-    return connections.map(c => {
+    const computed = connections.map(c => {
       const start = getPortCoordinates(c.fromNodeId, c.fromPortId, true);
       const end = getPortCoordinates(c.toNodeId, c.toPortId, false);
       const fromNode = nodeMap?.get(c.fromNodeId);
@@ -103,6 +111,14 @@ const SandboxConnectionsLayerImpl: React.FC<SandboxConnectionsLayerProps> = ({
         ? (bottomTrackMap.get(c.id) || 0)
         : (topTrackMap.get(c.id) || 0);
 
+      const sig = `${start.x},${start.y}|${end.x},${end.y}|${c.actualFlowRate}|${slotOffset}|${corridorTrack}|${isFluid}`;
+      const touchesDragged = isDragging && (draggingNodeIds!.has(c.fromNodeId) || draggingNodeIds!.has(c.toNodeId));
+      const cached = prevRoutedMapRef.current.get(c.id);
+      if (isDragging && !touchesDragged && cached && cached.sig === sig) {
+        nextCache.set(c.id, cached);
+        return cached.item;
+      }
+
       // 智慧正交圓角走線 (不切穿方塊，全走在走線槽與行間通道中；虛空優先走下方通道，水管走上方，同向多管獨立分軌)
       const pathD = computeOrthogonalPath(start, end, fromNode, toNode, allNodes, {
         slotOffset,
@@ -110,7 +126,8 @@ const SandboxConnectionsLayerImpl: React.FC<SandboxConnectionsLayerProps> = ({
         fluidName: c.itemOrFluidName,
         preferBelow: isVoidFluid ? true : undefined,
         corridorTrack,
-        boundsOf
+        boundsOf,
+        factoryBounds
       });
 
       // 流量標籤座標：置於出料橫向線段旁 (靠起點右側 8px)，避免遮擋垂直主走線槽與其它並行線條
@@ -131,9 +148,14 @@ const SandboxConnectionsLayerImpl: React.FC<SandboxConnectionsLayerProps> = ({
         badgeY = end.y - 12;
       }
 
-      return { c, pathD, isFluid, badgeX, badgeY };
+      const item: RoutedConnection = { c, pathD, isFluid, badgeX, badgeY };
+      nextCache.set(c.id, { sig, item });
+      return item;
     });
-  }, [connections, getPortCoordinates, nodeMap, allNodes]);
+
+    prevRoutedMapRef.current = nextCache;
+    return computed;
+  }, [connections, getPortCoordinates, nodeMap, allNodes, draggingNodeIds]);
 
   return (
     <svg className="absolute inset-0 w-[5000px] h-[5000px] overflow-visible pointer-events-none">

@@ -39,6 +39,7 @@ flowchart TB
 | `src/core/catalog.ts` | **全系統唯一物品分類與機台規格查詢**：流體判定 (`buildFluidNameSet`、`isFluidName`)、原料來源機台 (`rawSourceMachine`)、可發酵物品 (`perishableItems`)、中和配餐推導 (`findRemedyRecipe`)、機台規格 (`machineSpec`)、祖源防死鎖 (`isUpstreamAncestor`) |
 | `src/core/dataLint.ts` | 純 TS 資料完整性與錯字檢查（供 CLI `npm run check` 與網頁工作台共用） |
 | `src/core/dataHash.ts` | 純 TS 資料集 64-bit 雜湊與表單差異比對（供偵測本機草稿與雲端新版衝突） |
+| `src/core/referenceGuard.ts` | 純 TS 全庫引用檢查 (`findEntityReferences`) 與一鍵級聯安全改名 (`renameEntityCascade`) |
 | `src/core/solver/index.ts` | 單料理平衡解算入口 (`calculateSingleDish`) 與 `assembleResult` |
 | `src/core/solver/processIdentity.ts` | 工序產出／輸入物品反推與生熟配對 (`matchMaterial`) |
 | `src/core/solver/recipeTree.ts` | BFS 配方樹展開引擎 (`generateProcessesFromRecipe`) |
@@ -50,6 +51,7 @@ flowchart TB
 | `src/core/solver/plantInfrastructure.ts` | 單一基建結算引擎：雙階泵機階梯、虛空閉環、發電熔爐 2:1 / 2:1:1 閉環 (`settlePlantInfrastructure`) |
 | `src/core/parallelPlanner.ts` | 多料理自由並聯純運算層 (`runParallelPlan`) |
 | `src/core/sandbox/sandboxTypes.ts` | 沙盒節點、端口、連線、藍圖與儀表板型別 |
+| `src/core/sandbox/sandboxGeometry.ts` | 沙盒節點尺寸估算與端口絕對座標唯一計算來源 |
 | `src/core/sandbox/sandboxNodeUtils.ts` | `makeNode` 工廠、產率校準、子圖複製與視角估算 |
 | `src/core/sandbox/sandboxDevicePhysics.ts` | 分流器與發酵緩衝物理 |
 | `src/core/sandbox/sandboxPhysics.ts` | 沙盒四階段 DAG 拓撲物理模擬 (`simulateSandboxPhysics`) |
@@ -74,10 +76,10 @@ flowchart TB
 ### 4. 純介面與互動層 (`src/components/` & `src/utils/`)
 | 路徑 | 職責 |
 |---|---|
-| `src/components/Sandbox/` | `SandboxSimulator`（畫布狀態與互動）、`sandboxNodeFactory`、`sandboxConnectionRules`、`useSandboxClipboard`、`useSandboxAutoPan`、`useSandboxHover`、`SandboxNode`、各種彈窗與面板 |
-| `src/components/ParallelPlanner/` | 產線平衡計算機 UI（支援單料理速查與多料理自由並聯） |
+| `src/components/Sandbox/` | `SandboxSimulator`（畫布狀態與互動）、`sandboxNodeFactory`、`sandboxConnectionRules`、`useSandboxHistory`、`useSandboxClipboard`、`useSandboxAutoPan`、`useSandboxHover`、`SandboxNode`、各種彈窗與面板 |
+| `src/components/ParallelPlanner/` | 產線平衡計算機 UI（`ParallelPlanner` + `DishBreakdownPanel` + 各分區面板） |
 | `src/components/DataManager/` | 資料工作台：`RecipeManager`、`IntermediateManager`（搭配 `machineFormConfig`、`EntityModal`、`InputRowsEditor`）、`ItemManager`、`MachineManager`、`SyncSettings` |
-| `src/components/Common/` | 共用 UI：`SearchableSelect`（支援分組與關鍵字標籤）、`ItemIcon`、`IconUploader`、`DynamicBackground`、`DataConflictModal` |
+| `src/components/Common/` | 共用 UI：`FeedbackProvider`（`<Toast>` + `<ConfirmDialog>`）、`ErrorBoundary`、`DataConflictModal`、`SearchableSelect`、`ItemIcon`、`IconUploader`、`DynamicBackground` |
 | `src/utils/` | 前端輔助工具：`iconHelper.ts`、`imageBeautifier.ts`、`machineBadge.ts` |
 
 ---

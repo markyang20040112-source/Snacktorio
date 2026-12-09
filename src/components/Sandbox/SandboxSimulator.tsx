@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { SandboxNodeData, SandboxConnection, SandboxBlueprint, SandboxPlanConfig } from '../../core/sandbox/sandboxTypes';
+import { getNodePortCoordinates } from '../../core/sandbox/sandboxGeometry';
 import { simulateSandboxPhysics } from '../../core/sandbox/sandboxPhysics';
 import { SandboxNode } from './SandboxNode';
 import { SandboxBlueprintModal } from './SandboxBlueprintModal';
@@ -16,6 +17,8 @@ import { SandboxToolbar } from './SandboxToolbar';
 import { SandboxConnectionsLayer, ConnectingSource } from './SandboxConnectionsLayer';
 import { useSandboxHover } from './useSandboxHover';
 import { useSandboxAutoPan } from './useSandboxAutoPan';
+import { useSandboxHistory } from './useSandboxHistory';
+import { useFeedback } from '../Common/FeedbackProvider';
 import { DigitalTwinModal } from './DigitalTwinModal';
 import { Compass, Maximize } from 'lucide-react';
 import { buildFluidNameSet, isFluidName } from '../../core/catalog';
@@ -86,11 +89,17 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
   const [isBlueprintModalOpen, setIsBlueprintModalOpen] = useState(false);
   const [quickSaveFeedback, setQuickSaveFeedback] = useState<string | null>(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { toast, confirm } = useFeedback();
   // 顯示操作提示：新訊息會取消舊計時器，避免舊計時器提早清除新訊息
   const flashFeedback = useCallback((msg: string, ms: number = 3000) => {
     if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
     setQuickSaveFeedback(msg);
     feedbackTimerRef.current = setTimeout(() => setQuickSaveFeedback(null), ms);
+  }, []);
+
+  const clearSelection = useCallback(() => {
+    setSelectedNodeId(null);
+    setSelectedNodeIds([]);
   }, []);
 
   useEffect(() => {
@@ -226,6 +235,64 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
     };
   }, []);
 
+  const interactionRef = useRef({
+    nodes,
+    connections,
+    selectedNodeId,
+    selectedNodeIds,
+    connectingSource,
+    pan,
+    zoom,
+    isBlueprintModalOpen,
+    isDigitalTwinModalOpen,
+  });
+  interactionRef.current = {
+    nodes,
+    connections,
+    selectedNodeId,
+    selectedNodeIds,
+    connectingSource,
+    pan,
+    zoom,
+    isBlueprintModalOpen,
+    isDigitalTwinModalOpen,
+  };
+
+  // 歷史復原 / 重做 (Ctrl+Z / Ctrl+Shift+Z) 與 Delete / Esc 快捷鍵
+  const handleDeleteSelectedNodes = useCallback(() => {
+    const { selectedNodeIds: selIds, selectedNodeId: selId } = interactionRef.current;
+    const idsToDelete = selIds.length > 0 ? selIds : (selId ? [selId] : []);
+    if (idsToDelete.length === 0) return;
+    recordSnapshot();
+    setNodes(prev => syncAutoPeptoNodes(prev.filter(n => !idsToDelete.includes(n.id)), items, recipes, machines));
+    setConnections(prev => prev.filter(c => !idsToDelete.includes(c.fromNodeId) && !idsToDelete.includes(c.toNodeId)));
+    clearSelection();
+    flashFeedback(`已刪除 ${idsToDelete.length} 台機台`, 1800);
+  }, [items, recipes, machines, clearSelection, flashFeedback]);
+
+  const {
+    canUndo,
+    canRedo,
+    recordSnapshot,
+    undo,
+    redo,
+  } = useSandboxHistory({
+    nodes,
+    connections,
+    setNodes,
+    setConnections,
+    onDeleteSelected: handleDeleteSelectedNodes,
+    onEscape: () => {
+      setConnectingSource(null);
+      setSelectionBox(null);
+      setIsMarqueeMode(false);
+      setIsBlueprintModalOpen(false);
+      setIsDigitalTwinModalOpen(false);
+    },
+    flashFeedback,
+    clearSelection,
+  });
+
   // 快速存檔 / 剪貼簿複製貼上與快捷鍵 (Ctrl+S / Ctrl+C / Ctrl+V)
   const { handleQuickSave, handleCopy, handlePaste } = useSandboxClipboard({
     nodes,
@@ -245,10 +312,12 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
     flashFeedback,
     recipes,
     intermediate,
+    onBeforePaste: recordSnapshot,
   });
 
   // 載入專案 (清空並覆寫當前畫布，同時校準歷史殘留產能倍率)
   const handleLoadBlueprint = useCallback((bp: SandboxBlueprint) => {
+    recordSnapshot();
     const calibratedNodes = bp.nodes.map(n => calibrateNodeBaseRates(n, recipes, intermediate));
     setNodes(calibratedNodes);
     setConnections(bp.connections);
@@ -258,12 +327,13 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
     setCurrentBlueprintName(bp.name);
     setCurrentPlanConfig(bp.planConfig);
     flashFeedback(`已載入「${bp.name}」！`);
-  }, [recipes, intermediate, flashFeedback]);
+  }, [recipes, intermediate, flashFeedback, recordSnapshot]);
 
   // 動態產線規劃生成
   const handleGeneratePlant = useCallback((planConfig: SandboxPlanConfig, autoAudit: boolean = true) => {
     try {
       const blueprint = buildPlantBlueprint(planConfig, { recipes, intermediate });
+      recordSnapshot();
       setNodes(blueprint.nodes);
       setConnections(blueprint.connections);
       if (blueprint.pan) setPan(blueprint.pan);
@@ -275,17 +345,18 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
       if (autoAudit) setIsDigitalTwinModalOpen(true);
     } catch (e: any) {
       console.error('Failed to generate plant blueprint', e);
-      alert(`產線生成失敗: ${e.message}`);
+      toast(`產線生成失敗: ${e.message}`, 'error');
     }
-  }, [recipes, intermediate, flashFeedback]);
+  }, [recipes, intermediate, flashFeedback, recordSnapshot, toast]);
 
   // 追加專案至當前畫布 (不覆寫現有機台，自動計算右側邊界平移)
   const handleAppendBlueprint = useCallback((bp: SandboxBlueprint) => {
     if (bp.nodes.length === 0) return;
 
+    const { nodes: curNodes, pan: curPan } = interactionRef.current;
     // 計算現有畫布右側邊界
-    const maxX = nodes.length > 0 ? Math.max(...nodes.map(n => n.x)) + 380 : (-pan.x + 100);
-    const minY = nodes.length > 0 ? Math.min(...nodes.map(n => n.y)) : (-pan.y + 100);
+    const maxX = curNodes.length > 0 ? Math.max(...curNodes.map(n => n.x)) + 380 : (-curPan.x + 100);
+    const minY = curNodes.length > 0 ? Math.min(...curNodes.map(n => n.y)) : (-curPan.y + 100);
     const bpMinX = Math.min(...bp.nodes.map(n => n.x));
     const bpMinY = Math.min(...bp.nodes.map(n => n.y));
     const offsetX = maxX - bpMinX;
@@ -294,48 +365,53 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
     const { nodes: clonedNodes, connections: clonedConns } =
       cloneSubgraph(bp.nodes, bp.connections, offsetX, offsetY, 7, recipes, intermediate);
 
+    recordSnapshot();
     setNodes(prev => [...prev, ...clonedNodes]);
     setConnections(prev => [...prev, ...clonedConns]);
     flashFeedback(`已將「${bp.name}」追加至畫布 (${clonedNodes.length} 台設備)！`, 3500);
     setIsBlueprintModalOpen(false);
-  }, [nodes, pan, recipes, intermediate]);
+  }, [recipes, intermediate, flashFeedback, recordSnapshot]);
 
   // 另存/儲存成功回調
   const handleSaveCurrentSuccess = useCallback((bp: SandboxBlueprint) => {
     setCurrentBlueprintId(bp.id);
     setCurrentBlueprintName(bp.name);
     flashFeedback(`已成功儲存「${bp.name}」！`);
-  }, []);
+  }, [flashFeedback]);
 
   // ==========================================
   // 節點生成工廠 (純資料庫驅動，抽離至 sandboxNodeFactory.ts)
   // ==========================================
-  const handleAddMachineWithRecipe = (mach: Machine, recipeOrInter?: IntermediateRecipe | Recipe) => {
+  const handleAddMachineWithRecipe = useCallback((mach: Machine, recipeOrInter?: IntermediateRecipe | Recipe) => {
+    const { nodes: curNodes, pan: curPan } = interactionRef.current;
+    recordSnapshot();
     const { addedNodes, selectedId } = buildAddedMachineNodes({
       mach,
       recipeOrInter,
-      pan,
+      pan: curPan,
       fluidNames,
       items,
       recipes,
       machines,
-      existingNodes: nodes
+      existingNodes: curNodes
     });
     setNodes(prev => syncAutoPeptoNodes([...prev, ...addedNodes], items, recipes, machines));
     setSelectedNodeId(selectedId);
-  };
+  }, [fluidNames, items, recipes, machines, recordSnapshot]);
 
-  const handleAddItemHarvester = (item: Item) => {
-    const newNode = buildHarvesterNode({ item, pan, machines });
+  const handleAddItemHarvester = useCallback((item: Item) => {
+    recordSnapshot();
+    const newNode = buildHarvesterNode({ item, pan: interactionRef.current.pan, machines });
     setNodes(prev => [...prev, newNode]);
     setSelectedNodeId(newNode.id);
-  };
+  }, [machines, recordSnapshot]);
 
-  const handleAddInfrastructure = (type: InfrastructureType, subtype?: string) => {
-    const node = buildInfrastructureNode({ type, subtype, pan, machines, items });
+  const handleAddInfrastructure = useCallback((type: InfrastructureType, subtype?: string) => {
+    recordSnapshot();
+    const node = buildInfrastructureNode({ type, subtype, pan: interactionRef.current.pan, machines, items });
     setNodes(prev => [...prev, node]);
     setSelectedNodeId(node.id);
-  };
+  }, [machines, items, recordSnapshot]);
 
   // ==========================================
   // 滑鼠互動：拖曳、平移與縮放（抽離至 useSandboxViewport.ts）
@@ -374,9 +450,10 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
     handleEdgeAutoPan,
     stopAutoPan,
     flashFeedback,
+    onBeforeDragMove: recordSnapshot,
   });
 
-  const handleNodeSelect = (nodeId: string, e: React.MouseEvent) => {
+  const handleNodeSelect = useCallback((nodeId: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (e.shiftKey || e.ctrlKey) {
       setSelectedNodeIds(prev => {
@@ -387,21 +464,22 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
       return;
     }
 
-    const currentMulti = selectedNodeIds.includes(nodeId) ? selectedNodeIds : [nodeId];
+    const { selectedNodeIds: selIds, nodes: curNodes } = interactionRef.current;
+    const currentMulti = selIds.includes(nodeId) ? selIds : [nodeId];
     setSelectedNodeIds(currentMulti);
     setSelectedNodeId(nodeId);
     setDraggingNodeId(nodeId);
 
     // 記錄群組拖曳起始位置
     const posMap: Record<string, { x: number; y: number }> = {};
-    nodes.forEach(n => {
+    curNodes.forEach(n => {
       if (currentMulti.includes(n.id)) {
         posMap[n.id] = { x: n.x, y: n.y };
       }
     });
     dragNodesStartPositionsRef.current = posMap;
 
-    const targetNode = nodes.find(n => n.id === nodeId);
+    const targetNode = curNodes.find(n => n.id === nodeId);
     if (targetNode) {
       dragStartRef.current = {
         mouseX: e.clientX,
@@ -410,23 +488,26 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
         initialY: targetNode.y
       };
     }
-  };
+  }, []);
 
-  const handleDeleteNode = (id: string) => {
-    const idsToDelete = (selectedNodeIds.includes(id) && selectedNodeIds.length > 1) 
-      ? selectedNodeIds 
+  const handleDeleteNode = useCallback((id: string) => {
+    const { selectedNodeIds: selIds, selectedNodeId: selId } = interactionRef.current;
+    const idsToDelete = (selIds.includes(id) && selIds.length > 1)
+      ? selIds
       : [id];
 
+    recordSnapshot();
     setNodes(prev => {
       const remaining = prev.filter(n => !idsToDelete.includes(n.id));
       return syncAutoPeptoNodes(remaining, items, recipes, machines);
     });
     setConnections(prev => prev.filter(c => !idsToDelete.includes(c.fromNodeId) && !idsToDelete.includes(c.toNodeId)));
     setSelectedNodeIds(prev => prev.filter(i => !idsToDelete.includes(i)));
-    if (selectedNodeId && idsToDelete.includes(selectedNodeId)) setSelectedNodeId(null);
-  };
+    if (selId && idsToDelete.includes(selId)) setSelectedNodeId(null);
+  }, [items, recipes, machines, recordSnapshot]);
 
   const handleUpdateDishTargetRate = useCallback((nodeId: string, rateMin: number) => {
+    recordSnapshot();
     setNodes(prev => {
       const next = prev.map(node => {
         if (node.id === nodeId) {
@@ -441,39 +522,55 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
       });
       return syncAutoPeptoNodes(next, items, recipes, machines);
     });
-  }, [items, recipes, machines]);
+  }, [items, recipes, machines, recordSnapshot]);
 
-  const handleToggleMock = (id: string) => {
+  const handleToggleMock = useCallback((id: string) => {
+    recordSnapshot();
     setNodes(prev => prev.map(n => {
       if (n.id === id) {
         return { ...n, isMockInfiniteSupply: !n.isMockInfiniteSupply };
       }
       return n;
     }));
-  };
+  }, [recordSnapshot]);
 
-  const handleUpdateNode = (id: string, updates: Partial<SandboxNodeData>) => {
+  const handleUpdateNode = useCallback((id: string, updates: Partial<SandboxNodeData>) => {
+    recordSnapshot();
     setNodes(prev => prev.map(n => {
       if (n.id === id) {
         return { ...n, ...updates };
       }
       return n;
     }));
-  };
+  }, [recordSnapshot]);
+
+  // 取得節點端口的畫布絕對座標 (由 sandboxGeometry 統一計算)
+  const nodeById = useMemo(() => {
+    const map = new Map<string, SandboxNodeData>();
+    nodes.forEach(n => { if (!map.has(n.id)) map.set(n.id, n); });
+    return map;
+  }, [nodes]);
+  const nodeByIdRef = useRef(nodeById);
+  nodeByIdRef.current = nodeById;
+
+  const getPortCoordinates = useCallback((nodeId: string, portId: string, isOutput: boolean) => {
+    return getNodePortCoordinates(nodeByIdRef.current.get(nodeId), portId, isOutput);
+  }, []);
 
   // 連線起點拉出 (支援自輸出端口或自輸入端口雙向拉出)
-  const handleStartConnect = (
-    nodeId: string, 
-    portId: string, 
-    portType: 'solid' | 'fluid', 
-    isOutput: boolean, 
+  const handleStartConnect = useCallback((
+    nodeId: string,
+    portId: string,
+    portType: 'solid' | 'fluid',
+    isOutput: boolean,
     e: React.MouseEvent
   ) => {
-    const coords = getPortCoordinates(nodeId, portId, isOutput);
+    const coords = getNodePortCoordinates(nodeByIdRef.current.get(nodeId), portId, isOutput);
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const currentX = (e.clientX - rect.left - pan.x) / zoom;
-    const currentY = (e.clientY - rect.top - pan.y) / zoom;
+    const { pan: curPan, zoom: curZoom } = interactionRef.current;
+    const currentX = (e.clientX - rect.left - curPan.x) / curZoom;
+    const currentY = (e.clientY - rect.top - curPan.y) / curZoom;
 
     setConnectingSource({
       nodeId,
@@ -485,67 +582,53 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
       currentX,
       currentY
     });
-  };
+  }, []);
 
   // 連線終點放開 (雙向對接：規則驗證抽離至 sandboxConnectionRules.ts)
-  const handleEndConnect = (
+  const handleEndConnect = useCallback((
     targetNodeId: string,
     targetPortId: string,
     targetIsOutput: boolean
   ) => {
-    if (!connectingSource) return;
+    const { connectingSource: curSource, nodes: curNodes, connections: curConns } = interactionRef.current;
+    if (!curSource) return;
     stopAutoPan();
 
     const result = validateAndCreateConnection({
-      connectingSource,
+      connectingSource: curSource,
       targetNodeId,
       targetPortId,
       targetIsOutput,
-      nodes,
-      connections
+      nodes: curNodes,
+      connections: curConns
     });
 
     if (result.status === 'ok') {
+      recordSnapshot();
       setConnections(prev => [...prev, result.connection]);
     } else if (result.alertMessage) {
-      alert(result.alertMessage);
+      toast(result.alertMessage, 'warning');
     }
     setConnectingSource(null);
-  };
+  }, [stopAutoPan, recordSnapshot, toast]);
 
   // 刪除連線
   const handleDeleteConnection = useCallback((connId: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    recordSnapshot();
     setConnections(prev => prev.filter(c => c.id !== connId));
-  }, []);
+  }, [recordSnapshot]);
 
-  // 取得節點端口的畫布絕對座標 (以 id 索引查表；重複 id 時與 Array.find 相同取第一筆)
-  const nodeById = useMemo(() => {
-    const map = new Map<string, SandboxNodeData>();
-    nodes.forEach(n => { if (!map.has(n.id)) map.set(n.id, n); });
-    return map;
-  }, [nodes]);
-  const getPortCoordinates = useCallback((nodeId: string, portId: string, isOutput: boolean) => {
-    const node = nodeById.get(nodeId);
-    if (!node) return { x: 0, y: 0 };
+  const activeDraggingIds = useMemo(() => {
+    if (!draggingNodeId) return null;
+    const set = new Set<string>(selectedNodeIds);
+    set.add(draggingNodeId);
+    return set;
+  }, [draggingNodeId, selectedNodeIds]);
 
-    const nodeWidth = 288; // w-72 = 18rem = 288px
-    const headerHeight = 44;
-    // 分流器內部含有配置面板，卡片高度相應增加以精準貼齊底部端口
-    const bodyHeight = node.type === 'splitter'
-      ? (node.splitterMode === 'custom' ? 240 : 170)
-      : 110;
-    const portStartY = headerHeight + bodyHeight + 25;
-
-    const ports = isOutput ? node.outputs : node.inputs;
-    const portIndex = ports.findIndex(p => p.id === portId);
-    const offsetY = portIndex >= 0 ? portIndex * 22 : 0;
-
-    return {
-      x: isOutput ? node.x + nodeWidth - 12 : node.x + 12,
-      y: node.y + portStartY + offsetY
-    };
-  }, [nodeById]);
+  const openBlueprintsModal = useCallback(() => setIsBlueprintModalOpen(true), []);
+  const openDigitalTwinModal = useCallback(() => setIsDigitalTwinModalOpen(true), []);
+  const toggleMarqueeMode = useCallback(() => setIsMarqueeMode(prev => !prev), []);
 
   return (
     <div className="flex h-[calc(100vh-140px)] w-full overflow-hidden bg-[#050b0e] rounded-3xl border border-[#1c2e38] shadow-2xl relative select-none">
@@ -566,14 +649,16 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
         onWheel={handleWheel}
         onContextMenu={(e) => e.preventDefault()}
       >
-        {/* 畫布左上角浮動專案控制列 (產線專案/藍圖管理) */}
+        {/* 畫布左上角浮動專案控制列 (產線專案/藍圖管理、復原重做、剪貼簿、框選) */}
         <SandboxToolbar
           currentBlueprintName={currentBlueprintName} currentBlueprintId={currentBlueprintId}
           isMarqueeMode={isMarqueeMode} quickSaveFeedback={quickSaveFeedback}
-          isDigitalTwinHealthy={isDigitalTwinHealthy} onQuickSave={handleQuickSave}
-          onOpenBlueprints={() => setIsBlueprintModalOpen(true)}
-          onOpenDigitalTwinModal={() => setIsDigitalTwinModalOpen(true)}
-          onCopy={handleCopy} onPaste={handlePaste} onToggleMarquee={() => setIsMarqueeMode(!isMarqueeMode)}
+          isDigitalTwinHealthy={isDigitalTwinHealthy}
+          canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo}
+          onQuickSave={handleQuickSave}
+          onOpenBlueprints={openBlueprintsModal}
+          onOpenDigitalTwinModal={openDigitalTwinModal}
+          onCopy={handleCopy} onPaste={handlePaste} onToggleMarquee={toggleMarqueeMode}
         />
 
         {/* 背景網格點 */}
@@ -615,6 +700,7 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
             onDeleteConnection={handleDeleteConnection} allNodes={updatedNodes} nodeMap={nodeById}
             hoveredConnId={hoveredConnId} onHoverConnection={handleHoverConnection}
             inspectedNodeId={inspectedNodeId} isFocusDimActive={isFocusDimActive}
+            draggingNodeIds={activeDraggingIds}
           />
 
           {/* 節點卡片層 */}
@@ -656,8 +742,14 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
           <span className="font-mono text-slate-400">{(zoom * 100).toFixed(0)}%</span>
           <span className="text-slate-600">|</span>
           <button 
-            onClick={() => {
-              if (window.confirm('確定要清空畫布上的所有機台與管線嗎？')) {
+            onClick={async () => {
+              if (await confirm({
+                title: '清空畫布確認',
+                message: '確定要清空畫布上的所有機台與管線嗎？',
+                confirmLabel: '清空畫布',
+                danger: true
+              })) {
+                recordSnapshot();
                 setNodes([]);
                 setConnections([]);
                 setCurrentPlanConfig(undefined);

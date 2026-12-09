@@ -1,5 +1,5 @@
 import React from 'react';
-import { FolderKanban, Save, Copy, Clipboard, BoxSelect, Activity } from 'lucide-react';
+import { FolderKanban, Save, Copy, Clipboard, BoxSelect, Activity, Undo2, Redo2 } from 'lucide-react';
 
 interface SandboxToolbarProps {
   currentBlueprintName: string;
@@ -7,6 +7,10 @@ interface SandboxToolbarProps {
   isMarqueeMode: boolean;
   quickSaveFeedback: string | null;
   isDigitalTwinHealthy?: boolean;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
   onQuickSave: () => void;
   onOpenBlueprints: () => void;
   onOpenDigitalTwinModal?: () => void;
@@ -15,13 +19,17 @@ interface SandboxToolbarProps {
   onToggleMarquee: () => void;
 }
 
-/** 畫布左上角浮動專案控制列 (產線專案/藍圖管理、剪貼簿、框選工具與操作提示) */
-export const SandboxToolbar: React.FC<SandboxToolbarProps> = ({
+/** 畫布左上角浮動專案控制列 (產線專案/藍圖管理、復原重做、剪貼簿、框選工具與操作提示) */
+const SandboxToolbarImpl: React.FC<SandboxToolbarProps> = ({
   currentBlueprintName,
   currentBlueprintId,
   isMarqueeMode,
   quickSaveFeedback,
   isDigitalTwinHealthy = true,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
   onQuickSave,
   onOpenBlueprints,
   onOpenDigitalTwinModal,
@@ -77,8 +85,30 @@ export const SandboxToolbar: React.FC<SandboxToolbarProps> = ({
         </button>
       )}
 
-      {/* 剪貼簿 複製 / 貼上 按鈕 */}
+      {/* 剪貼簿 複製 / 貼上 / 復原重做 按鈕 */}
       <div className="flex items-center pl-1 border-l border-[#1e3340] space-x-1">
+        {onUndo && (
+          <button
+            onClick={onUndo}
+            disabled={!canUndo}
+            className="p-1.5 hover:bg-slate-800 hover:text-amber-300 rounded-xl transition-colors text-slate-300 disabled:opacity-30 disabled:pointer-events-none"
+            title="復原上一步 (Ctrl+Z)"
+            aria-label="復原上一步"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+          </button>
+        )}
+        {onRedo && (
+          <button
+            onClick={onRedo}
+            disabled={!canRedo}
+            className="p-1.5 hover:bg-slate-800 hover:text-amber-300 rounded-xl transition-colors text-slate-300 disabled:opacity-30 disabled:pointer-events-none"
+            title="重做下一步 (Ctrl+Shift+Z)"
+            aria-label="重做下一步"
+          >
+            <Redo2 className="w-3.5 h-3.5" />
+          </button>
+        )}
         <button
           onClick={onCopy}
           className="px-2 py-1.5 hover:bg-slate-800 hover:text-cyan-300 rounded-xl transition-colors flex items-center space-x-1 text-slate-300"
@@ -117,3 +147,5 @@ export const SandboxToolbar: React.FC<SandboxToolbarProps> = ({
     </div>
   );
 };
+
+export const SandboxToolbar = React.memo(SandboxToolbarImpl);

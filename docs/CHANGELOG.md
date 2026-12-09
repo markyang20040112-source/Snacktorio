@@ -3,6 +3,21 @@
 > 本檔案收錄自 `PROJECT_STATUS.md` 移出之完整歷史決策紀錄（原文逐字保留，未做任何改寫）。
 > 最新條目置於最上方；新的詳細紀錄請追加於「最新紀錄」區塊頂端，`PROJECT_STATUS.md` 僅保留精簡摘要。
 
+* **2026-12-09｜專案整改 Phase 5：沙盒流暢度與 Undo/Redo、統一 Toast／錯誤邊界／程式碼分割、`UI-OPT-1` 與 `UI-OPT-3`**：
+  - **沙盒拖曳性能與幾何統一**：
+    1. 新增 `src/core/sandbox/sandboxGeometry.ts` 統一計算節點尺寸與端口座標；`sandboxRouting.ts` 抽出整批預計算之 `computeFactoryBounds`；`sandboxPhysics.ts` 改用 `outgoingNodeIds` Set 進行 O(1) 未接線檢查。
+    2. `SandboxNode.tsx` 移除會拖慢拖曳跟手的 `transition-all duration-300`（改為 `transition-opacity duration-150`）並以 `React.memo` 封裝；同步為 `SandboxToolbar`、`SandboxMetricsPanel`、`SandboxCatalogSidebar` 加上 `React.memo`，並將 `SandboxSimulator.tsx` 各節點回呼穩定化。
+    3. `SandboxConnectionsLayer.tsx` 實作拖曳期間 `draggingNodeIds` 增量走線快取（非拖曳節點相連之管線直接複用快取路徑，放開滑鼠後自動恢復全避障重算）。
+    4. 新增 `src/components/Sandbox/useSandboxHistory.ts`：支援上限 50 步的 `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` 復原重做，及 `Delete` / `Backspace` 刪除選取節點、`Esc` 取消拉線／關閉視窗。
+  - **全站 UI 防呆、效能拆包與無障礙升級**：
+    1. 新增 `src/components/Common/FeedbackProvider.tsx`（右下角 `<Toast>` 與支援 `Esc` 關閉之 `<ConfirmDialog>`），全面替換全站 26 處原生 `alert()` / `confirm()`。
+    2. 新增 `src/components/Common/ErrorBoundary.tsx` 包住各分頁，並在 `App.tsx` 將 `ParallelPlanner`、`DataManager`、`SyncSettings` 改為 `React.lazy` + `<Suspense>` 動態分割載入。
+    3. 清理 `clsx` / `tailwind-merge` 未使用套件、將無效 `slate-850` 替換為真實存在色階並於 `tailwind.config.js` 收斂 `surface` 語意色票；補齊彈窗 `role="dialog"` / `aria-modal` / `aria-label` / `Esc` 關閉及 `DynamicBackground.tsx` 系統減少動態偏好 (`prefers-reduced-motion`) 支援。
+  - **進階體驗 `UI-OPT-1` 與 `UI-OPT-3`**：
+    1. 新增 `src/core/referenceGuard.ts` 與 `dataService.applyCascadeRename`：工作台刪除物品／機台／中間配方／料理前於確認框列出所有被引用處；物品／機台／中間配方編輯視窗支援「安全改名」一鍵同步改寫全庫與 `calculatorDb` 引用。
+    2. `ParallelPlanner.tsx` 將已排料理菜單、發電模式與底料策略持久化至 `sessionStorage`（切分頁不再遺失）並加上 `useDeferredValue`；新增 `DishBreakdownPanel.tsx`（`UI-OPT-3`）展開查看各道料理電力佔比與獨立工序明細。
+  - **驗收**：`tests/invariants.test.ts` 新增 `sandboxGeometry` 與 `referenceGuard` 測試；`src/data/*.json` 與 `fingerprints.json` **0 變更**，`npm run check` 與 `npm run build` 全數通過。
+
 * **2026-12-09｜專案整改 Phase 4：連分數最簡整數比、`ceilEps` 浮點容差、菱形依賴記憶化與 `calculatorDb.json` 16 筆截斷小數還原**：
   - **數學精度與分數升級 (`src/core/math.ts`)**：新增 `FLOAT_EPS = 1e-9`、`ceilEps`、`gtEps` 與連分數有理逼近 (`approximateFraction`)；`computeIntegerRatio` 改用有理逼近最小公倍數通分（清除 `1667:1667:1667:2000` 怪比例還原為精準 `5:5:5:6`），`formatFractionOrDecimal` 自動識別並呈現 `1/11`、`2/15`、`1/15` 等循環分數。
   - **圖論過剩與後備公式修正 (`src/core/solver/capacity.ts`)**：`getProcessMaxOutputRate` 改用記憶化 `memo: Map` 與獨立路徑環檢測 `inStack`，解決菱形依賴把兄弟分支過剩產能誤判為 0；依玩家核實 (`Q-Data-4`) 移除物質操縱機錯寫 `史萊姆/骸骨 = 0.4` 的後備公式，統一由 `intermediateRecipes.json` 驅動。

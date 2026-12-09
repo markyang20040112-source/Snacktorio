@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { SandboxNodeData } from '../../core/sandbox/sandboxTypes';
 import { calculateFitView } from '../../core/sandbox/sandboxNodeUtils';
 import { ConnectingSource } from './SandboxConnectionsLayer';
@@ -31,6 +31,7 @@ interface UseSandboxViewportParams {
   handleEdgeAutoPan: (e: React.MouseEvent, active: boolean) => void;
   stopAutoPan: () => void;
   flashFeedback: (msg: string, ms?: number) => void;
+  onBeforeDragMove?: () => void;
 }
 
 export function useSandboxViewport(p: UseSandboxViewportParams) {
@@ -41,8 +42,9 @@ export function useSandboxViewport(p: UseSandboxViewportParams) {
     selectedNodeIds, setSelectedNodeId, setSelectedNodeIds,
     isPanning, setIsPanning, draggingNodeId, setDraggingNodeId,
     connectingSource, setConnectingSource,
-    handleEdgeAutoPan, stopAutoPan, flashFeedback,
+    handleEdgeAutoPan, stopAutoPan, flashFeedback, onBeforeDragMove,
   } = p;
+  const dragHistoryRecordedRef = useRef(false);
 
   const handleCanvasMouseDown = (e: React.MouseEvent) => {
     if (e.button === 0 && (e.shiftKey || isMarqueeMode)) {
@@ -125,6 +127,10 @@ export function useSandboxViewport(p: UseSandboxViewportParams) {
       setPan({ x: dragStartRef.current.initialX + dx, y: dragStartRef.current.initialY + dy });
       panRef.current = { x: dragStartRef.current.initialX + dx, y: dragStartRef.current.initialY + dy };
     } else if (draggingNodeId) {
+      if (!dragHistoryRecordedRef.current) {
+        dragHistoryRecordedRef.current = true;
+        onBeforeDragMove?.();
+      }
       const dx = (e.clientX - dragStartRef.current.mouseX) / zoom;
       const dy = (e.clientY - dragStartRef.current.mouseY) / zoom;
       const posMap = dragNodesStartPositionsRef.current;
@@ -152,6 +158,7 @@ export function useSandboxViewport(p: UseSandboxViewportParams) {
   };
 
   const handleMouseUp = () => {
+    dragHistoryRecordedRef.current = false;
     if (selectionBox) {
       if (selectedNodeIds.length > 0) {
         flashFeedback(`已框選 ${selectedNodeIds.length} 台機台！(可按 Ctrl+C 複製)`);

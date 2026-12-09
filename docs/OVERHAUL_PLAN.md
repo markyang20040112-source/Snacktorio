@@ -200,9 +200,9 @@ src/
    - 動態背景支援系統「減少動態效果 (`prefers-reduced-motion`)」偏好並僅預載下一張背景圖。
 
 ### B. 已核准納入之進階 UI 功能（★ 玩家已確認加入）
-- [ ] **UI-OPT-1（★ 已核准）：工作台「刪除前引用檢查」與「一鍵安全改名」**：刪除物品／機台／中間配方時，跳出清單提醒「目前被哪些食譜用到」；編輯名稱時可一鍵連帶更新全庫所有引用，不需手動到各表修改（於 Phase 5 實作）。
+- [x] **UI-OPT-1（★ 已核准）：工作台「刪除前引用檢查」與「一鍵安全改名」**：刪除物品／機台／中間配方時，跳出清單提醒「目前被哪些食譜用到」；編輯名稱時可一鍵連帶更新全庫所有引用，不需手動到各表修改（已於 Phase 5 實作）。
 - [x] **UI-OPT-2（★ 已核准）：雲端版本衝突解決視窗**：當網頁打開時發現 GitHub（打包版）比瀏覽器暫存更新，跳出清楚的對比視窗讓玩家選「採用雲端新版／保留本機草稿／先匯出本機 JSON 備份」（已於 Phase 3 實作）。
-- [ ] **UI-OPT-3（★ 已核准）：多料理並聯計算機「展開查看單道料理明細」**：在並聯總表外，可展開檢視各道料理的獨立佔比與單獨需求明細（於 Phase 5 實作）。
+- [x] **UI-OPT-3（★ 已核准）：多料理並聯計算機「展開查看單道料理明細」**：在並聯總表外，可展開檢視各道料理的獨立佔比與單獨需求明細（已於 Phase 5 實作）。
 
 ---
 
@@ -283,16 +283,16 @@ src/
 
 ---
 
-### Phase 5：沙盒順暢度、UI 體驗升級與無障礙完善
-* **不動 `src/data/*.json`｜回歸指紋 100% 不變｜已核准納入：`UI-OPT-1`、`UI-OPT-3`**
-* [ ] **沙盒拖曳性能大提升**：`SandboxNode` / `SandboxCatalogSidebar` / `SandboxMetricsPanel` / `SandboxToolbar` 包上 `React.memo` 與穩定 ref callback；移除 `SandboxNode` 上的 `transition-all duration-300`；`sandboxRouting.ts` 改為整批算一次工廠外框，且拖曳中僅重算端點連接到被拖節點的連線；物理引擎預建 `hasOutgoing` Set 並於數字輸入加上 `useDeferredValue`。
-* [ ] **沙盒新功能與幾何統一**：實作 `useSandboxHistory`（`Ctrl+Z` / `Ctrl+Shift+Z` 復原重做）與 `Delete` / `Esc` 鍵盤支援；抽離 `sandboxGeometry.ts` 統一端口與方塊估算尺寸。
-* [ ] **全站 UI 防呆與體驗統一**：
-  * 實作 `<Toast>` 與 `<ConfirmDialog>` 取代全站 27 處 `alert()` / `confirm()`。
-  * 並聯計算機 `plannedList` 狀態持久化／提升不因切分頁遺失；實作 **`UI-OPT-3`**（展開查看單道料理獨立明細）；修掉 `bg-slate-850`，色碼收斂至 `tailwind.config.js`，清理 `clsx` / `tailwind-merge`。
-  * 實作 **`UI-OPT-1`**（工作台刪除前列出被哪些食譜引用＋一鍵安全改名同步更新全庫引用）。
-  * 加入 `<ErrorBoundary>` 與 `React.lazy` 分頁程式碼分割；補齊 `<dialog>` / `role="dialog"`、`aria-label`、`htmlFor` 與 `prefers-reduced-motion`；加上沙盒藍圖「預覽 vs 實測」一致性。
-* **驗收**：`npm run check`、`npm run build`（驗證產生多個 chunk 且主檔體積大幅下降）、`vitest` 通過，並實際實測沙盒大廠拖曳與 Undo/Redo。
+### Phase 5：沙盒順暢度、UI 體驗升級與無障礙完善（✅ 已完成）
+* **不動 `src/data/*.json`｜回歸指紋 100% 不變｜已核准納入：`UI-OPT-1`、`UI-OPT-3`（已完成）**
+* [x] **沙盒拖曳性能大提升**：`SandboxNode` / `SandboxCatalogSidebar` / `SandboxMetricsPanel` / `SandboxToolbar` 包上 `React.memo` 與穩定 callback；移除 `SandboxNode` 上的 `transition-all duration-300`（改為 `transition-opacity duration-150`）；`sandboxRouting.ts` 改為整批算一次工廠外框 (`computeFactoryBounds`)，拖曳中僅重算端點連接到被拖節點的連線；物理引擎預建 `outgoingNodeIds` Set，並於並聯計算機數字輸入加上 `useDeferredValue`。
+* [x] **沙盒新功能與幾何統一**：實作 `useSandboxHistory`（`Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` 復原重做，上限 50 步）與 `Delete` / `Esc` 鍵盤支援；抽離 `src/core/sandbox/sandboxGeometry.ts` 統一端口與方塊估算尺寸。
+* [x] **全站 UI 防呆與體驗統一**：
+  * 新增 `FeedbackProvider.tsx` 實作右下角 `<Toast>` 與支援 `Esc` 關閉之 `<ConfirmDialog>`，全面取代全站 26 處原生 `alert()` / `confirm()`。
+  * 並聯計算機 `plannedList` / `powerMode` / `feederStrategy` 狀態持久化至 `sessionStorage` 不因切分頁遺失；實作 **`UI-OPT-3`**（`DishBreakdownPanel.tsx` 展開查看單道料理獨立佔比與工序明細）；修掉無效 `slate-850`，語意底色收斂至 `tailwind.config.js` `surface`，卸載未使用的 `clsx` / `tailwind-merge`。
+  * 新增 `src/core/referenceGuard.ts` 與 `dataService.applyCascadeRename`，實作 **`UI-OPT-1`**（工作台刪除前列出被哪些食譜/物品引用＋一鍵安全改名同步更新全庫引用）。
+  * 加入 `<ErrorBoundary>` 與 `React.lazy` 分頁程式碼分割；補齊彈窗 `role="dialog"` / `aria-modal` / `aria-label` / `Esc` 關閉與動態背景 `prefers-reduced-motion` 偵測。
+* **驗收**：`npm run check`、`npm run build`（主檔拆分為多份獨立分頁 chunk）、單元測試與 1,386 指紋（0 變更）全部通過。
 
 ---
 

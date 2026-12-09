@@ -3,7 +3,7 @@ import { Zap, Users, Droplets, Sparkles, ChevronRight, ChevronLeft } from 'lucid
 import { SandboxMetrics } from '../../core/sandbox/sandboxTypes';
 
 /** 右側即時物理監控儀表板 (電網、小妖精、流體盈虧、出餐效率) */
-export const SandboxMetricsPanel: React.FC<{ metrics: SandboxMetrics }> = ({ metrics }) => {
+const SandboxMetricsPanelImpl: React.FC<{ metrics: SandboxMetrics }> = ({ metrics }) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   if (isCollapsed) {
@@ -187,3 +187,5 @@ export const SandboxMetricsPanel: React.FC<{ metrics: SandboxMetrics }> = ({ met
     </div>
   );
 };
+
+export const SandboxMetricsPanel = React.memo(SandboxMetricsPanelImpl);

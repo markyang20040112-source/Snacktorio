@@ -34,6 +34,8 @@ import { dataService } from '../src/services/dataService';
 import { detectRemoteShaConflicts } from '../src/services/githubSync';
 import { sanitizeSandboxConnections } from '../src/services/sandboxStorage';
 import { makeNode } from '../src/core/sandbox/sandboxNodeUtils';
+import { estimateNodeBounds, getNodePortCoordinates, SANDBOX_NODE_WIDTH } from '../src/core/sandbox/sandboxGeometry';
+import { findEntityReferences, renameEntityCascade } from '../src/core/referenceGuard';
 import type { Item, Machine, IntermediateRecipe, Recipe } from '../src/types';
 
 const dataDir = join(import.meta.dirname, '..', 'src', 'data');
@@ -421,5 +423,87 @@ describe('Phase 4 accuracy, diamond DAG surplus & dataLint', () => {
     assert.equal(pasta24?.processes.find(p => p.processName === '攪拌蟑螂奶')?.countRounded, 3);
     assert.equal(pasta48?.processes.find(p => p.processName === '攪拌蟑螂奶')?.countRounded, 6);
     assert.equal(dumpling60?.processes.find(p => p.processName === '攪拌蟑螂奶')?.countRounded, 3);
+  });
+});
+
+describe('Phase 5 sandboxGeometry & referenceGuard (UI-OPT-1)', () => {
+  it('computes node bounds and aligned input/output port coordinates', () => {
+    const node = makeNode({
+      id: 'n-geom',
+      type: 'machine',
+      title: '測試烤箱',
+      machineName: '烤箱',
+      x: 100,
+      y: 200,
+      baseOutputCount: 1,
+      baseCycleTime: 5,
+      basePowerConsumption: 1,
+      baseGoblins: 1,
+      inputs: [
+        { id: 'in-0', name: 'A', type: 'solid', rateRequired: 0.2 },
+        { id: 'in-1', name: 'B', type: 'solid', rateRequired: 0.2 },
+      ],
+      outputs: [{ id: 'out-0', name: 'C', type: 'solid', rateProvided: 0.2 }],
+    });
+
+    const bounds = estimateNodeBounds(node);
+    assert.equal(bounds.left, 88);
+    assert.equal(bounds.right, 100 + SANDBOX_NODE_WIDTH + 12);
+    assert.equal(bounds.top, 188);
+    assert.ok(bounds.bottom > 200 + 220);
+
+    const in0 = getNodePortCoordinates(node, 'in-0', false);
+    const in1 = getNodePortCoordinates(node, 'in-1', false);
+    const out0 = getNodePortCoordinates(node, 'out-0', true);
+    assert.equal(in0.x, 112);
+    assert.equal(out0.x, 100 + SANDBOX_NODE_WIDTH - 12);
+    assert.equal(in1.y - in0.y, 22);
+    assert.equal(out0.y, in0.y);
+  });
+
+  it('finds all references and safely cascades renames without mutating originals', () => {
+    const mockDataset = {
+      machines: [
+        { category: '轉化烹調', name: '舊烤爐', goblins: 1, power: 1, fluidType: '無', fluidRate: 0, baseRate: '0.2', notes: '' },
+      ],
+      items: [
+        { island: 't', name: '舊食材', source: '舊烤爐', isPerishable: false, spoilTime: null, spoilProduct: '舊產物', attributes: '無', notes: '' },
+        { island: 't', name: '舊產物', source: '收割機', isPerishable: false, spoilTime: null, spoilProduct: '無', attributes: '無', notes: '' },
+      ],
+      intermediate: [
+        { name: '舊中間物', machine: '舊烤爐', fluidType: '舊食材', fluidRate: 0.5, inputs: [{ name: '舊食材', count: 1 }], cycleTime: 5, outputCount: 1 },
+      ],
+      recipes: [
+        { island: 't', name: '終端菜', machine: '自動廚師機', fluidType: '舊中間物', fluidRate: 1, inputs: [{ name: '舊食材', count: 1 }], cycleTime: 5, outputCount: 1 },
+      ],
+      calcProcesses: [
+        { dish: '終端菜', processName: '烤製', machine: '舊烤爐', baseRate: 0.2, power: 1, goblins: 1 },
+      ],
+      calcMaterials: [
+        { dish: '終端菜', material: '舊食材', amount: 1, type: 'solid' },
+      ],
+    };
+
+    const itemRefs = findEntityReferences('item', '舊食材', mockDataset);
+    assert.equal(itemRefs.length, 3);
+
+    const machRefs = findEntityReferences('machine', '舊烤爐', mockDataset);
+    assert.equal(machRefs.length, 2);
+
+    const itemRenamed = renameEntityCascade('item', '舊食材', '新食材', mockDataset);
+    assert.equal(mockDataset.items[0].name, '舊食材');
+    assert.equal(itemRenamed.items[0].name, '新食材');
+    assert.equal(itemRenamed.intermediate[0].fluidType, '新食材');
+    assert.equal(itemRenamed.intermediate[0].inputs[0].name, '新食材');
+    assert.equal(itemRenamed.recipes[0].inputs[0].name, '新食材');
+    assert.equal(itemRenamed.calcMaterials[0].material, '新食材');
+    assert.equal(itemRenamed.updatedRefsCount, 4);
+
+    const machRenamed = renameEntityCascade('machine', '舊烤爐', '新烤爐', mockDataset);
+    assert.equal(machRenamed.machines[0].name, '新烤爐');
+    assert.equal(machRenamed.items[0].source, '新烤爐');
+    assert.equal(machRenamed.intermediate[0].machine, '新烤爐');
+    assert.equal(machRenamed.calcProcesses[0].machine, '新烤爐');
+    assert.equal(machRenamed.updatedRefsCount, 3);
   });
 });

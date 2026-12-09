@@ -18,6 +18,12 @@ export default {
           energy: '#38bdf8',
           fluid: '#06b6d4',
           void: '#a855f7'
+        },
+        surface: {
+          base: '#070d10',
+          panel: '#0b1419',
+          card: '#0e181e',
+          border: '#1c2e38'
         }
       }
     },

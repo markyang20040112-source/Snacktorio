@@ -500,6 +500,7 @@ export function simulateSandboxPhysics(
   // 連線拓撲於模擬期間固定不變 (僅流率與物料名稱更新)，故輸出/入流分桶只需建立一次；桶內保留原連線順序
   const portOutgoingMap = groupConnections(connList, c => `${c.fromNodeId}_${c.fromPortId}`);
   const incomingByNode = groupConnections(connList, c => c.toNodeId);
+  const outgoingNodeIds = new Set(connList.map(c => c.fromNodeId));
   const incomingOf = (nodeId: string) => incomingByNode.get(nodeId) || EMPTY_CONNS;
 
   // ==============================================================
@@ -563,7 +564,7 @@ export function simulateSandboxPhysics(
       // 2. 若設備為零輸入節點 (如採掘機、收割機、環境池)
       if (node.inputs.length === 0) {
         // 輸出未接線判定：若採掘機、收割機無任何輸出連線，判定為未接線閒置 (稼動率 0%)
-        const hasOutConns = connList.some(c => c.fromNodeId === node.id);
+        const hasOutConns = outgoingNodeIds.has(node.id);
         if ((node.machineName === '收割機' || node.machineName === '採掘機') && !hasOutConns) {
           node.fluidSaturation = 0;
           node.solidSaturation = 0;
