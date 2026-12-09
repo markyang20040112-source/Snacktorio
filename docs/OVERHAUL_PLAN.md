@@ -201,7 +201,7 @@ src/
 
 ### B. 已核准納入之進階 UI 功能（★ 玩家已確認加入）
 - [ ] **UI-OPT-1（★ 已核准）：工作台「刪除前引用檢查」與「一鍵安全改名」**：刪除物品／機台／中間配方時，跳出清單提醒「目前被哪些食譜用到」；編輯名稱時可一鍵連帶更新全庫所有引用，不需手動到各表修改（於 Phase 5 實作）。
-- [ ] **UI-OPT-2（★ 已核准）：雲端版本衝突解決視窗**：當網頁打開時發現 GitHub（打包版）比瀏覽器暫存更新，跳出清楚的對比視窗讓玩家選「採用雲端新版／保留本機草稿／先匯出本機 JSON 備份」（於 Phase 3 實作）。
+- [x] **UI-OPT-2（★ 已核准）：雲端版本衝突解決視窗**：當網頁打開時發現 GitHub（打包版）比瀏覽器暫存更新，跳出清楚的對比視窗讓玩家選「採用雲端新版／保留本機草稿／先匯出本機 JSON 備份」（已於 Phase 3 實作）。
 - [ ] **UI-OPT-3（★ 已核准）：多料理並聯計算機「展開查看單道料理明細」**：在並聯總表外，可展開檢視各道料理的獨立佔比與單獨需求明細（於 Phase 5 實作）。
 
 ---
@@ -259,16 +259,16 @@ src/
 
 ---
 
-### Phase 3：資料同步機制與狀態訂閱升級（解決兩邊改資料互蓋）
-* **不動 `src/data/*.json`｜回歸指紋 100% 不變｜已核准納入：`UI-OPT-2`**
-* [ ] **`dataService` 訂閱制重構**：加入 `subscribe` 機制與 `useSyncExternalStore` 整合（以 `revision` 為快照鍵），移除 `App.tsx` 的 4 份重複 state 陣列與 `refreshAll`；加上 Node 環境無 `localStorage` 防護（消除跑腳本時的無意義錯誤訊息）。
-* [ ] **雲端版本基準 (`baseDataHash`) 與防覆蓋保護**：
-  * 瀏覽器 `localStorage` 連同資料記下「打包時的 `dataHash`」；`loadAll()` 發現倉庫更新時不靜默覆蓋，改為彈出衝突解決視窗（實作 `UI-OPT-2`：採用雲端新版／保留本機草稿／先匯出備份）。
-  * `dataService.save*` 與 `sandboxBlueprintService.saveList` 加上 `try/catch` 回傳 `{ ok, error }`，不再靜默吞掉儲存失敗；`importAllData` 與工作台存檔前先通過 `core/dataLint` 檢核。
-  * `githubSync.ts` 同步前比對遠端 `src/data/*.json` blob SHA，偵測他人／AI 先行推上的修改，避免後寫盲目覆蓋。
-* [ ] **工作台與計算機聯動提示**：在工作台編輯已存在於 `calculatorDb.json` 的料理／中間配方時，明確告知並提供同步處理方案（為 Phase 6 完全統一計算來源鋪路）。
-* [ ] **沙盒畫布原子存檔**：新增 `sandboxStorage.ts` 單一版本化 key，連同 `planConfig` 一併存取並驗證壞掉的連線。
-* **驗收**：`npm run check`、`npm run build`、`vitest` 通過；測試匯入錯誤 JSON 被攔下、跨版本偵測正常觸發。
+### Phase 3：資料同步機制與狀態訂閱升級（解決兩邊改資料互蓋）（✅ 已完成）
+* **不動 `src/data/*.json`｜回歸指紋 100% 不變｜已核准納入：`UI-OPT-2`（已完成）**
+* [x] **`dataService` 訂閱制重構**：加入 `subscribe` 機制與 `useSyncExternalStore` 整合（新增 `src/services/useAppData.ts` 並以 `revision` 為快照鍵），移除 `App.tsx` 的 4 份重複 state 陣列與 `refreshAll`。
+* [x] **雲端版本基準 (`baseDataHash`) 與防覆蓋保護**：
+  * 新增 `src/core/dataHash.ts`，瀏覽器 `localStorage` 連同資料記下打包基準雜湊 `BASE_DATA_HASH`；`loadAll()` 發現倉庫更新且與本機草稿不同時不靜默覆蓋／強行合併，改以保留本機草稿於畫面並彈出 `<DataConflictModal>`（實作 `UI-OPT-2`：採用雲端新版／保留本機草稿／先匯出本機 JSON 備份）。
+  * `dataService.save*` 與 `sandboxBlueprintService.saveList` 加上 `try/catch` 回傳 `{ ok, error, warnings }`，不再靜默吞掉儲存失敗；`importAllData` 與工作台存檔前先通過結構與 `core/dataLint` 檢核。
+  * `githubSync.ts` 同步前比對遠端 `src/data/*.json` blob SHA（`detectRemoteShaConflicts`），偵測他人／AI 先行推上的修改，避免後寫盲目覆蓋（並於 `SyncSettings` 與 `SandboxBlueprintModal` 提供強制覆蓋與安全備份指引）。
+* [x] **工作台與計算機聯動提示**：在工作台編輯已存在於 `calculatorDb.json` 的料理／中間配方時，明確提示並提供一鍵切換為即時食譜樹推導（`clearDishFromCalculatorDb`）。
+* [x] **沙盒畫布原子存檔**：新增 `src/services/sandboxStorage.ts` 單一版本化鍵 `snacktorio_sandbox_canvas_v2`（自動遷移舊四鍵），連同 `pan` / `zoom` / `planConfig` 一併存取並透過 `sanitizeSandboxConnections` 驗證清理壞掉的連線。
+* **驗收**：`npm run check`、`npm run build`、單元測試全數通過；`fingerprints.json` 與 `src/data/*.json` **0 變更**。
 
 ---
 

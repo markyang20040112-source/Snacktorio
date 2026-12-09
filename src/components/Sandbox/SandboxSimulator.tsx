@@ -5,8 +5,9 @@ import { SandboxNode } from './SandboxNode';
 import { SandboxBlueprintModal } from './SandboxBlueprintModal';
 import {
   calibrateNodeBaseRates, configureDishNodeRates, cloneSubgraph,
-  sameNodesIgnoringPosition, saveCanvasToLocal
+  sameNodesIgnoringPosition
 } from '../../core/sandbox/sandboxNodeUtils';
+import { loadSandboxCanvas, saveSandboxCanvas } from '../../services/sandboxStorage';
 import { buildPlantBlueprint } from '../../core/sandbox/dishBlueprintGenerator';
 import { Machine, Item, IntermediateRecipe, Recipe } from '../../types';
 import { SandboxCatalogSidebar, InfrastructureType } from './SandboxCatalogSidebar';
@@ -46,38 +47,32 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
   // 連續管網流體集合：由食譜 fluidType 引用推導（資料驅動）
   const fluidNames = useMemo(() => buildFluidNameSet(recipes, intermediate), [recipes, intermediate]);
 
+  // 一次性從版本化單一存檔鍵讀取完整沙盒狀態（含 pan / zoom / 專案名 / planConfig 與斷線清理）
+  const [initialLoaded] = useState(() => loadSandboxCanvas());
+
   // 核心沙盒狀態
   const [nodes, setNodes] = useState<SandboxNodeData[]>(() => {
-    const saved = localStorage.getItem('snacktorio_sandbox_nodes_v1');
-    if (saved) {
-      try {
-        const parsed: SandboxNodeData[] = JSON.parse(saved);
-        // 自動校準既有節點的端口型別與物理基準產能 (防止舊版快取殘留膨脹產能或將固體標記為 fluid)
-        return parsed.map(n => ({
-          ...calibrateNodeBaseRates(n, recipes, intermediate),
-          outputs: n.outputs.map(p => ({
-            ...p,
-            type: isFluidName(p.name, fluidNames, items) || n.machineName === '注入機' ? 'fluid' : 'solid'
-          }))
-        }));
-      } catch (e) { /* ignore */ }
-
+    if (initialLoaded?.canvas.nodes) {
+      // 自動校準既有節點的端口型別與物理基準產能 (防止舊版快取殘留膨脹產能或將固體標記為 fluid)
+      return initialLoaded.canvas.nodes.map(n => ({
+        ...calibrateNodeBaseRates(n, recipes, intermediate),
+        outputs: n.outputs.map(p => ({
+          ...p,
+          type: isFluidName(p.name, fluidNames, items) || n.machineName === '注入機' ? 'fluid' : 'solid'
+        }))
+      }));
     }
     // 預設樣板：1 台發電熔爐 + 1 台採煤機 (示範新手開局)
     return getDefaultSandboxNodes();
   });
 
-  const [connections, setConnections] = useState<SandboxConnection[]>(() => {
-    const saved = localStorage.getItem('snacktorio_sandbox_conns_v1');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) { /* ignore */ }
-    }
-    return getDefaultSandboxConnections();
-  });
+  const [connections, setConnections] = useState<SandboxConnection[]>(() =>
+    initialLoaded?.canvas.connections ?? getDefaultSandboxConnections()
+  );
 
   // 畫布視角狀態 (平移與縮放)
-  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [zoom, setZoom] = useState<number>(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>(() => initialLoaded?.canvas.pan ?? { x: 0, y: 0 });
+  const [zoom, setZoom] = useState<number>(() => initialLoaded?.canvas.zoom ?? 1);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
   const [isMarqueeMode, setIsMarqueeMode] = useState<boolean>(false);
@@ -85,9 +80,9 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
   const dragNodesStartPositionsRef = useRef<Record<string, { x: number; y: number }>>({});
 
   // 產線專案 (Blueprint) 狀態
-  const [currentBlueprintId, setCurrentBlueprintId] = useState<string | null>(() => typeof localStorage !== 'undefined' ? localStorage.getItem('snacktorio_current_blueprint_id_v1') || null : null);
-  const [currentBlueprintName, setCurrentBlueprintName] = useState<string>(() => typeof localStorage !== 'undefined' ? localStorage.getItem('snacktorio_current_blueprint_name_v1') || '未命名產線' : '未命名產線');
-  const [currentPlanConfig, setCurrentPlanConfig] = useState<SandboxPlanConfig | undefined>(undefined);
+  const [currentBlueprintId, setCurrentBlueprintId] = useState<string | null>(() => initialLoaded?.canvas.currentBlueprintId ?? null);
+  const [currentBlueprintName, setCurrentBlueprintName] = useState<string>(() => initialLoaded?.canvas.currentBlueprintName || '未命名產線');
+  const [currentPlanConfig, setCurrentPlanConfig] = useState<SandboxPlanConfig | undefined>(() => initialLoaded?.canvas.planConfig);
   const [isBlueprintModalOpen, setIsBlueprintModalOpen] = useState(false);
   const [quickSaveFeedback, setQuickSaveFeedback] = useState<string | null>(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -99,14 +94,10 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
   }, []);
 
   useEffect(() => {
-    if (typeof localStorage === 'undefined') return;
-    if (currentBlueprintId) {
-      localStorage.setItem('snacktorio_current_blueprint_id_v1', currentBlueprintId);
-    } else {
-      localStorage.removeItem('snacktorio_current_blueprint_id_v1');
+    if (initialLoaded && initialLoaded.droppedConnections > 0) {
+      flashFeedback(`已自動清理 ${initialLoaded.droppedConnections} 條失效或斷開的舊連線。`, 4000);
     }
-    localStorage.setItem('snacktorio_current_blueprint_name_v1', currentBlueprintName);
-  }, [currentBlueprintId, currentBlueprintName]);
+  }, [initialLoaded, flashFeedback]);
 
   // 滑鼠互動狀態 (拖曳節點、拖曳畫布、拉線)
   const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null);
@@ -190,15 +181,44 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
     getNodeGlowMode, isNodeDimmed
   } = useSandboxHover(updatedConnections);
 
-  // 本機自動存檔 (300ms 防抖；離開頁面或切換分頁時立即寫入最新狀態)
-  const latestCanvasRef = useRef({ nodes, connections });
-  latestCanvasRef.current = { nodes, connections };
+  // 本機原子自動存檔 (300ms 防抖；離開頁面或切換分頁時立即寫入單一 v2 鍵)
+  const latestCanvasRef = useRef({
+    nodes,
+    connections,
+    pan,
+    zoom,
+    currentBlueprintId,
+    currentBlueprintName,
+    planConfig: currentPlanConfig,
+  });
+  latestCanvasRef.current = {
+    nodes,
+    connections,
+    pan,
+    zoom,
+    currentBlueprintId,
+    currentBlueprintName,
+    planConfig: currentPlanConfig,
+  };
   useEffect(() => {
-    const timer = setTimeout(() => saveCanvasToLocal(nodes, connections), 300);
+    const timer = setTimeout(() => {
+      const res = saveSandboxCanvas({
+        nodes,
+        connections,
+        pan,
+        zoom,
+        currentBlueprintId,
+        currentBlueprintName,
+        planConfig: currentPlanConfig,
+      });
+      if (!res.ok && res.error) {
+        flashFeedback(`⚠️ ${res.error}`, 4500);
+      }
+    }, 300);
     return () => clearTimeout(timer);
-  }, [nodes, connections]);
+  }, [nodes, connections, pan, zoom, currentBlueprintId, currentBlueprintName, currentPlanConfig, flashFeedback]);
   useEffect(() => {
-    const flush = () => saveCanvasToLocal(latestCanvasRef.current.nodes, latestCanvasRef.current.connections);
+    const flush = () => saveSandboxCanvas(latestCanvasRef.current);
     window.addEventListener('beforeunload', flush);
     return () => {
       window.removeEventListener('beforeunload', flush);

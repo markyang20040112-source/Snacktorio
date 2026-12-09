@@ -3,6 +3,7 @@ import { SandboxBlueprint, SandboxNodeData, SandboxConnection, SandboxPlanConfig
 import { sandboxBlueprintService } from '../../services/sandboxBlueprintService';
 import { loadSyncConfig, saveSyncConfig, clearSyncConfig, DEFAULT_SYNC_CONFIG } from '../../services/syncConfigStore';
 import { SyncConfig } from '../../types';
+import type { GitHubSyncResult } from '../../services/githubSync';
 import {
   FolderKanban,
   Plus,
@@ -66,7 +67,7 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
 
   // GitHub 同步狀態
   const [isSyncing, setIsSyncing] = useState(false);
-  const [syncStatus, setSyncStatus] = useState<{ success: boolean; message: string } | null>(null);
+  const [syncStatus, setSyncStatus] = useState<GitHubSyncResult | null>(null);
   const [showGitConfig, setShowGitConfig] = useState(false);
   const [rememberDevice, setRememberDevice] = useState(false);
   const [gitConfig, setGitConfig] = useState<SyncConfig>(() => ({ ...DEFAULT_SYNC_CONFIG }));
@@ -189,7 +190,7 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
   };
 
   // 執行 GitHub 雲端同步
-  const handleTriggerGitHubSync = async () => {
+  const handleTriggerGitHubSync = async (force: boolean = false) => {
     if (!gitConfig.githubToken || !gitConfig.repoOwner || !gitConfig.repoName) {
       setShowGitConfig(true);
       return;
@@ -199,7 +200,7 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
     setSyncStatus(null);
     try {
       saveSyncConfig(gitConfig, rememberDevice);
-      const res = await sandboxBlueprintService.syncToGitHub(gitConfig);
+      const res = await sandboxBlueprintService.syncToGitHub(gitConfig, undefined, { force });
       setSyncStatus(res);
       if (res.success) {
         setTimeout(() => setSyncStatus(null), 5000);
@@ -300,7 +301,7 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
 
             {/* 一鍵同步至 GitHub */}
             <button
-              onClick={handleTriggerGitHubSync}
+              onClick={() => handleTriggerGitHubSync(false)}
               disabled={isSyncing}
               className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
                 gitConfig.githubToken
@@ -357,7 +358,7 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
 
         {/* 3. GitHub 同步反饋與快速設定面板 */}
         {syncStatus && (
-          <div className={`px-6 py-2.5 text-xs flex items-center justify-between border-b ${
+          <div className={`px-6 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 border-b ${
             syncStatus.success 
               ? 'bg-emerald-950/40 text-emerald-300 border-emerald-900/60' 
               : 'bg-rose-950/40 text-rose-300 border-rose-900/60'
@@ -365,8 +366,23 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
             <div className="flex items-center space-x-2">
               {syncStatus.success ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <AlertCircle className="w-4 h-4 text-rose-400" />}
               <span>{syncStatus.message}</span>
+              {syncStatus.conflict && syncStatus.conflictedFiles && syncStatus.conflictedFiles.length > 0 && (
+                <span className="text-rose-200">（{syncStatus.conflictedFiles.join('、')}）</span>
+              )}
             </div>
-            <button onClick={() => setSyncStatus(null)} className="text-[11px] underline">關閉</button>
+            <div className="flex items-center space-x-3">
+              {syncStatus.conflict && (
+                <button
+                  type="button"
+                  disabled={isSyncing}
+                  onClick={() => handleTriggerGitHubSync(true)}
+                  className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold transition-colors disabled:opacity-50"
+                >
+                  強制以本機覆蓋遠端
+                </button>
+              )}
+              <button onClick={() => setSyncStatus(null)} className="text-[11px] underline">關閉</button>
+            </div>
           </div>
         )}
 

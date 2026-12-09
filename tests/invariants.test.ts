@@ -17,8 +17,13 @@ import {
   machineSpec,
 } from '../src/core/catalog';
 import { runDataLint } from '../src/core/dataLint';
+import { computeDatasetHash, computeNamedListDiff } from '../src/core/dataHash';
 import { calculateSingleDish, sortProcessesDownstreamToUpstream } from '../src/core/solver';
 import { runParallelPlan } from '../src/core/parallelPlanner';
+import { dataService } from '../src/services/dataService';
+import { detectRemoteShaConflicts } from '../src/services/githubSync';
+import { sanitizeSandboxConnections } from '../src/services/sandboxStorage';
+import { makeNode } from '../src/core/sandbox/sandboxNodeUtils';
 import type { Item, Machine, IntermediateRecipe, Recipe } from '../src/types';
 
 const dataDir = join(import.meta.dirname, '..', 'src', 'data');
@@ -229,5 +234,117 @@ describe('core/solver & parallelPlanner purity', () => {
       const single = calculateSingleDish(item.dishName, item.rateMin / 60, 'overclock', 'recycle');
       assert.deepEqual(item.calc?.processes, single?.processes);
     }
+  });
+});
+
+describe('core/dataHash', () => {
+  it('computes deterministic dataset hashes and detects changes', () => {
+    const base = { machines: [{ name: 'A' }], items: [], intermediateRecipes: [], recipes: [], calculatorDb: { processes: [], materials: [] } };
+    const h1 = computeDatasetHash(base);
+    const h2 = computeDatasetHash({ ...base, machines: [{ name: 'A' }] });
+    const h3 = computeDatasetHash({ ...base, machines: [{ name: 'B' }] });
+    assert.equal(h1.length, 16);
+    assert.equal(h1, h2);
+    assert.notEqual(h1, h3);
+  });
+
+  it('computes added, local-only, and modified names across named lists', () => {
+    const localList = [
+      { name: '甲', v: 1 },
+      { name: '乙', v: 1 },
+      { name: '僅本機', v: 1 },
+    ];
+    const bundledList = [
+      { name: '甲', v: 1 },
+      { name: '乙', v: 2 },
+      { name: '新版新增', v: 1 },
+    ];
+    const diff = computeNamedListDiff('測試表', localList, bundledList);
+    assert.deepEqual(diff.addedInBundled, ['新版新增']);
+    assert.deepEqual(diff.onlyInLocal, ['僅本機']);
+    assert.deepEqual(diff.modifiedNames, ['乙']);
+  });
+});
+
+describe('services/dataService & githubSync & sandboxStorage', () => {
+  it('provides stable useSyncExternalStore snapshots and blocks invalid imports', () => {
+    const snapBefore = dataService.getSnapshot();
+    assert.equal(dataService.getSnapshot(), snapBefore);
+
+    let notified = 0;
+    const unsub = dataService.subscribe(() => { notified++; });
+
+    const badJson = dataService.importAllData('{not-json');
+    assert.equal(badJson.ok, false);
+
+    const badSchema = dataService.importAllData(JSON.stringify({ items: [{ bad: true }] }));
+    assert.equal(badSchema.ok, false);
+
+    const dupItems = dataService.importAllData(JSON.stringify({
+      items: [
+        { island: 't', name: '重複物', source: '收割機', isPerishable: false, spoilTime: null, spoilProduct: '無', attributes: '無', notes: '' },
+        { island: 't', name: '重複物', source: '收割機', isPerishable: false, spoilTime: null, spoilProduct: '無', attributes: '無', notes: '' },
+      ],
+    }));
+    assert.equal(dupItems.ok, false);
+    assert.ok(dupItems.issues?.some(i => i.includes('重複')));
+
+    assert.equal(notified, 0);
+    assert.equal(dataService.getSnapshot(), snapBefore);
+    unsub();
+  });
+
+  it('detects remote GitHub blob SHA drift while ignoring unchanged files', () => {
+    const conflicts = detectRemoteShaConflicts(
+      { 'src/data/recipes.json': 'sha-new', 'src/data/items.json': 'sha-same' },
+      { 'src/data/recipes.json': 'sha-old', 'src/data/items.json': 'sha-same' }
+    );
+    assert.deepEqual(conflicts, ['src/data/recipes.json']);
+  });
+
+  it('sanitizes broken or self-looping sandbox connections', () => {
+    const n1 = makeNode({
+      id: 'n1',
+      type: 'machine',
+      title: '收割機 (土豆)',
+      machineName: '收割機',
+      recipeName: '土豆',
+      x: 0,
+      y: 0,
+      baseOutputCount: 1,
+      baseCycleTime: 5,
+      basePowerConsumption: 1,
+      baseGoblins: 1,
+      inputs: [],
+      outputs: [{ id: 'out-1', name: '土豆', type: 'solid', rateProvided: 0.2 }],
+    });
+    const n2 = makeNode({
+      id: 'n2',
+      type: 'machine',
+      title: '烤箱 (烤土豆)',
+      machineName: '烤箱',
+      recipeName: '烤土豆',
+      x: 300,
+      y: 0,
+      baseOutputCount: 1,
+      baseCycleTime: 5,
+      basePowerConsumption: 1,
+      baseGoblins: 1,
+      inputs: [{ id: 'in-1', name: '土豆', type: 'solid', rateRequired: 0.2 }],
+      outputs: [],
+    });
+
+    const res = sanitizeSandboxConnections(
+      [n1, n2],
+      [
+        { id: 'ok', fromNodeId: 'n1', fromPortId: 'out-1', toNodeId: 'n2', toPortId: 'in-1', itemOrFluidName: '土豆', type: 'solid', actualFlowRate: 0.2 },
+        { id: 'self', fromNodeId: 'n1', fromPortId: 'out-1', toNodeId: 'n1', toPortId: 'out-1', itemOrFluidName: '土豆', type: 'solid', actualFlowRate: 0.2 },
+        { id: 'missingNode', fromNodeId: 'n1', fromPortId: 'out-1', toNodeId: 'n99', toPortId: 'in-1', itemOrFluidName: '土豆', type: 'solid', actualFlowRate: 0.2 },
+        { id: 'missingPort', fromNodeId: 'n1', fromPortId: 'bad-out', toNodeId: 'n2', toPortId: 'in-1', itemOrFluidName: '土豆', type: 'solid', actualFlowRate: 0.2 },
+      ]
+    );
+    assert.equal(res.validConnections.length, 1);
+    assert.equal(res.validConnections[0].id, 'ok');
+    assert.equal(res.droppedCount, 3);
   });
 });

@@ -5,22 +5,24 @@ import { DataManager } from './components/DataManager/DataManager';
 import { SyncSettings } from './components/DataManager/SyncSettings';
 import { SandboxSimulator } from './components/Sandbox/SandboxSimulator';
 import { dataService } from './services/dataService';
-import { Machine, Item, IntermediateRecipe, Recipe } from './types';
+import { useAppData } from './services/useAppData';
 import { ExternalLink } from 'lucide-react';
 import { DynamicBackground } from './components/Common/DynamicBackground';
+import { DataConflictModal } from './components/Common/DataConflictModal';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'sandbox' | 'calculator' | 'data' | 'sync'>('sandbox');
-  const [machines, setMachines] = useState<Machine[]>(() => dataService.getMachines());
-  const [items, setItems] = useState<Item[]>(() => dataService.getItems());
-  const [intermediate, setIntermediate] = useState<IntermediateRecipe[]>(() => dataService.getIntermediateRecipes());
-  const [recipes, setRecipes] = useState<Recipe[]>(() => dataService.getRecipes());
+  const { machines, items, intermediate, recipes, versionConflict } = useAppData();
 
-  const refreshAll = () => {
-    setMachines(dataService.getMachines());
-    setItems(dataService.getItems());
-    setIntermediate(dataService.getIntermediateRecipes());
-    setRecipes(dataService.getRecipes());
+  const handleExportConflictBackup = () => {
+    const jsonStr = dataService.exportAllData();
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `snacktorio_local_draft_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -57,7 +59,6 @@ export const App: React.FC = () => {
               items={items}
               intermediate={intermediate}
               recipes={recipes}
-              onRefreshAll={refreshAll}
             />
           )}
 
@@ -104,6 +105,21 @@ export const App: React.FC = () => {
           </div>
         </footer>
       </div>
+
+      {versionConflict && (
+        <DataConflictModal
+          conflict={versionConflict}
+          onUseBundled={() => {
+            const res = dataService.resolveConflictUseBundled();
+            if (!res.ok && res.error) alert(res.error);
+          }}
+          onKeepLocal={() => {
+            const res = dataService.resolveConflictKeepLocal();
+            if (!res.ok && res.error) alert(res.error);
+          }}
+          onExportBackup={handleExportConflictBackup}
+        />
+      )}
     </div>
   );
 };

@@ -118,16 +118,6 @@ export function sameNodesIgnoringPosition(a: SandboxNodeData[], b: SandboxNodeDa
   return true;
 }
 
-/** 沙盒畫布本機自動存檔 */
-export function saveCanvasToLocal(nodes: SandboxNodeData[], connections: SandboxConnection[]) {
-  try {
-    localStorage.setItem('snacktorio_sandbox_nodes_v1', JSON.stringify(nodes));
-    localStorage.setItem('snacktorio_sandbox_conns_v1', JSON.stringify(connections));
-  } catch (e) {
-    console.error('沙盒畫布自動存檔失敗', e);
-  }
-}
-
 /**
  * 終端料理產能換算：依目標份/分換算廚師機輸入端需求、流體需求、輸出產率、耗電與妖精，
  * 並嚴格保留既有端口 id（防止管線中斷）。

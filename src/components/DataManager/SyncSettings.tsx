@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { SyncConfig } from '../../types';
-import { syncDataToGitHub } from '../../services/githubSync';
+import { syncDataToGitHub, GitHubSyncResult } from '../../services/githubSync';
 import { RefreshCw, Key, GitBranch, Github, CheckCircle2, AlertCircle, Sparkles, Trash2 } from 'lucide-react';
 import { loadSyncConfig, saveSyncConfig, clearSyncConfig, DEFAULT_SYNC_CONFIG } from '../../services/syncConfigStore';
 
@@ -9,7 +9,7 @@ export const SyncSettings: React.FC = () => {
   const [rememberDevice, setRememberDevice] = useState(false);
   const [commitMessage, setCommitMessage] = useState('feat(data): update Snacktorio game databases from web workbench');
   const [isSyncing, setIsSyncing] = useState(false);
-  const [syncResult, setSyncResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [syncResult, setSyncResult] = useState<GitHubSyncResult | null>(null);
 
   useEffect(() => {
     const loaded = loadSyncConfig();
@@ -33,7 +33,7 @@ export const SyncSettings: React.FC = () => {
     alert('🗑️ 已清除本機保存的 GitHub Token 與同步設定。');
   };
 
-  const handleTriggerSync = async () => {
+  const handleTriggerSync = async (force: boolean = false) => {
     if (!config.githubToken || !config.repoOwner || !config.repoName) {
       alert('請先填寫 GitHub Token、使用者名稱與倉庫名稱！');
       return;
@@ -41,7 +41,7 @@ export const SyncSettings: React.FC = () => {
     setIsSyncing(true);
     setSyncResult(null);
     try {
-      const res = await syncDataToGitHub(config, commitMessage);
+      const res = await syncDataToGitHub(config, commitMessage, { force });
       setSyncResult(res);
     } finally {
       setIsSyncing(false);
@@ -175,7 +175,7 @@ export const SyncSettings: React.FC = () => {
             </div>
 
             <button
-              onClick={handleTriggerSync}
+              onClick={() => handleTriggerSync(false)}
               disabled={isSyncing}
               className="w-full sm:w-auto flex items-center justify-center space-x-2 px-6 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold rounded-xl shadow-lg transition-all disabled:opacity-50"
             >
@@ -187,13 +187,31 @@ export const SyncSettings: React.FC = () => {
 
         {/* Sync Result Alert */}
         {syncResult && (
-          <div className={`p-4 rounded-xl border flex items-center space-x-2 text-sm font-medium ${
+          <div className={`p-4 rounded-xl border space-y-2.5 text-sm font-medium ${
             syncResult.success
               ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
               : 'bg-red-500/10 border-red-500/30 text-red-300'
           }`}>
-            {syncResult.success ? <CheckCircle2 className="w-5 h-5 flex-shrink-0" /> : <AlertCircle className="w-5 h-5 flex-shrink-0" />}
-            <span>{syncResult.message}</span>
+            <div className="flex items-center space-x-2">
+              {syncResult.success ? <CheckCircle2 className="w-5 h-5 flex-shrink-0" /> : <AlertCircle className="w-5 h-5 flex-shrink-0" />}
+              <span>{syncResult.message}</span>
+            </div>
+            {syncResult.conflict && syncResult.conflictedFiles && syncResult.conflictedFiles.length > 0 && (
+              <div className="pl-7 space-y-2 text-xs text-rose-200 font-normal">
+                <div>偵測到異動的遠端檔案：{syncResult.conflictedFiles.join('、')}</div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isSyncing}
+                    onClick={() => handleTriggerSync(true)}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold transition-colors disabled:opacity-50"
+                  >
+                    強制以本機覆蓋遠端
+                  </button>
+                  <span className="text-rose-300/80">建議先到工作台「匯出 JSON」備份再強制覆蓋，或先在電腦端 git pull 確認遠端修改。</span>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

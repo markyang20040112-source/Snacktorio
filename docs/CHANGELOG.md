@@ -3,6 +3,16 @@
 > 本檔案收錄自 `PROJECT_STATUS.md` 移出之完整歷史決策紀錄（原文逐字保留，未做任何改寫）。
 > 最新條目置於最上方；新的詳細紀錄請追加於「最新紀錄」區塊頂端，`PROJECT_STATUS.md` 僅保留精簡摘要。
 
+* **2026-12-09｜專案整改 Phase 3：資料訂閱制、雲端與遠端衝突雙重防護 (`UI-OPT-2`)、工作台聯動與沙盒 `v2` 原子存檔**：
+  - **`dataService` 訂閱制與 `UI-OPT-2` 衝突解決**：
+    1. 新增 `src/core/dataHash.ts`（64-bit 確定性雜湊與具名表單差異比對）與 `src/services/useAppData.ts`（`useSyncExternalStore` 單一資料狀態來源），移除 `App.tsx` 的四份手動 `useState` 陣列與 `refreshAll`。
+    2. `dataService.loadAll()` 追蹤 `BASE_DATA_HASH`：偵測到打包新版與瀏覽器草稿分歧時不再強行合併或覆蓋，改為保留本機草稿並彈出 `<DataConflictModal>`，讓使用者一覽增刪改差異後選擇「先匯出本機 JSON 備份／保留本機草稿／採用雲端新版」。
+    3. `save*`、`importAllData` 與 `sandboxBlueprintService.saveList` 回傳結構化結果並接入 `core/dataLint` 完整性檢核（重複名稱或破損結構直接阻擋並顯示明細），徹底消除本機儲存爆滿時「假裝成功」的陷阱。
+  - **工作台與計算機參數庫聯動提示 (`DataManager.tsx`)**：編輯已受過渡期 `calculatorDb.json` 覆寫的料理或中間配方時，跳出明確提醒並提供一鍵「切換為即時食譜樹推導」按鈕（移除該道料理於 `calculatorDb` 的舊參數）。
+  - **GitHub 遠端 SHA 防覆蓋 (`githubSync.ts`)**：每次同步前核對 `src/data/*.json` 遠端 blob SHA 與上次同步紀錄（`detectRemoteShaConflicts`），若偵測到他人或 AI 已先推上新版立即中止同步並於 `SyncSettings` / `SandboxBlueprintModal` 列出異動檔案，可選擇先行備份或明確「強制以本機覆蓋遠端」。
+  - **沙盒 `v2` 原子存檔 (`sandboxStorage.ts`)**：整合舊四個分離鍵自動遷移為單一版本化 `snacktorio_sandbox_canvas_v2`（含節點、連線、`pan`、`zoom`、專案 ID/名稱、`planConfig`），搭配 `sanitizeSandboxConnections` 自動清除指向失效節點／端口或自環的損壞連線。
+  - **驗收**：`tests/invariants.test.ts` 新增 `dataHash`、`dataService`、`githubSync` 與 `sandboxStorage` 共 5 項單元測試（全套 19/19 通過）；`src/data/*.json` 零變動、`fingerprints.json` **0 變更**、`npm run check` 與 `npm run build` 全數通過。
+
 * **2026-12-09｜專案整改 Phase 2：核心純度修復、安全性加固與工作台／沙盒互動 Bug 排除**：
   - **純邏輯與狀態純度修復**：
     1. `src/core/parallelPlanner.ts` 彙整 `downstreamTargets` 時深拷貝 `targets`，徹底修復跨料理整併與比例重整污染 `individualResults` 單料理計算結果的問題（前後快照比對：`single|*`、`sandbox|*` 與 `consolidated` 零變更，僅 272 筆多料理 `individualResults` 恢復正確未污染原始配比）。

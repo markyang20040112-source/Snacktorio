@@ -4,15 +4,14 @@ import { MachineManager } from './MachineManager';
 import { ItemManager } from './ItemManager';
 import { IntermediateManager } from './IntermediateManager';
 import { RecipeManager } from './RecipeManager';
-import { Download, Upload, RotateCcw, CheckCircle } from 'lucide-react';
-import { dataService } from '../../services/dataService';
+import { Download, Upload, RotateCcw, CheckCircle, AlertTriangle, Info, X } from 'lucide-react';
+import { dataService, SaveResult } from '../../services/dataService';
 
 interface DataManagerProps {
   machines: Machine[];
   items: Item[];
   intermediate: IntermediateRecipe[];
   recipes: Recipe[];
-  onRefreshAll: () => void;
 }
 
 export const DataManager: React.FC<DataManagerProps> = ({
@@ -20,38 +19,74 @@ export const DataManager: React.FC<DataManagerProps> = ({
   items,
   intermediate,
   recipes,
-  onRefreshAll
 }) => {
   const [subTab, setSubTab] = useState<'machines' | 'items' | 'intermediate' | 'recipes'>('recipes');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [lintWarnings, setLintWarnings] = useState<string[]>([]);
+  const [calcDbLinkedDish, setCalcDbLinkedDish] = useState<string | null>(null);
 
   const showStatus = (msg: string) => {
+    setErrorMessage(null);
     setStatusMessage(msg);
-    setTimeout(() => setStatusMessage(null), 3500);
+    setTimeout(() => setStatusMessage(null), 4000);
+  };
+
+  const handleSaveOutcome = (res: SaveResult, successMsg: string): boolean => {
+    if (!res.ok) {
+      setErrorMessage(res.error || '儲存失敗，請檢查瀏覽器本機儲存空間或輸入內容。');
+      return false;
+    }
+    setLintWarnings(res.warnings || []);
+    showStatus(successMsg);
+    return true;
   };
 
   const handleSaveMachines = async (newMachines: Machine[]) => {
-    await dataService.saveMachines(newMachines);
-    onRefreshAll();
-    showStatus('✅ 機器設備資料已儲存！');
+    const res = await dataService.saveMachines(newMachines);
+    handleSaveOutcome(res, '✅ 機器設備資料已儲存！');
   };
 
   const handleSaveItems = async (newItems: Item[]) => {
-    await dataService.saveItems(newItems);
-    onRefreshAll();
-    showStatus('✅ 食材與物品資料已儲存！');
+    const res = await dataService.saveItems(newItems);
+    handleSaveOutcome(res, '✅ 食材與物品資料已儲存！');
   };
 
   const handleSaveIntermediate = async (newIntermediate: IntermediateRecipe[]) => {
-    await dataService.saveIntermediateRecipes(newIntermediate);
-    onRefreshAll();
-    showStatus('✅ 中間配方資料已儲存！');
+    const res = await dataService.saveIntermediateRecipes(newIntermediate);
+    const calcCount = dataService.getCalculatorDbDishCount();
+    const ok = handleSaveOutcome(
+      res,
+      calcCount > 0
+        ? `✅ 中間配方已儲存！（目前有 ${calcCount} 道料理仍沿用舊參數庫，如需即時改依新配方樹計算可於終端料理頁切換）`
+        : '✅ 中間配方資料已儲存！'
+    );
+    if (ok) {
+      setCalcDbLinkedDish(null);
+    }
   };
 
   const handleSaveRecipes = async (newRecipes: Recipe[]) => {
-    await dataService.saveRecipes(newRecipes);
-    onRefreshAll();
-    showStatus('✅ 終端食譜資料已儲存！');
+    const changedDishes = newRecipes
+      .filter(nr => {
+        const old = recipes.find(r => r.name === nr.name);
+        return !old || JSON.stringify(old) !== JSON.stringify(nr);
+      })
+      .map(r => r.name);
+
+    const res = await dataService.saveRecipes(newRecipes);
+    const ok = handleSaveOutcome(res, '✅ 終端食譜資料已儲存！');
+    if (ok) {
+      const overridden = changedDishes.find(name => dataService.isDishOverriddenByCalculatorDb(name));
+      setCalcDbLinkedDish(overridden || null);
+    }
+  };
+
+  const handleSwitchDishToLiveTree = async (dishName: string) => {
+    const res = await dataService.clearDishFromCalculatorDb(dishName);
+    if (handleSaveOutcome(res, `🔄 已將「${dishName}」切換為即時食譜樹推導！`)) {
+      setCalcDbLinkedDish(null);
+    }
   };
 
   const handleExportJson = () => {
@@ -72,21 +107,30 @@ export const DataManager: React.FC<DataManagerProps> = ({
     const reader = new FileReader();
     reader.onload = (event) => {
       const content = event.target?.result as string;
-      if (dataService.importAllData(content)) {
-        onRefreshAll();
+      const res = dataService.importAllData(content);
+      if (res.ok) {
+        setLintWarnings([]);
         showStatus('🎉 JSON 備份資料已成功匯入！');
       } else {
-        alert('匯入失敗：JSON 格式不正確。');
+        const detail = res.issues?.length ? `\n\n${res.issues.slice(0, 8).join('\n')}` : '';
+        setErrorMessage(`${res.error || '匯入失敗'}${res.issues?.length ? `（首項：${res.issues[0]}）` : ''}`);
+        alert(`${res.error || '匯入失敗：JSON 格式不正確。'}${detail}`);
       }
     };
     reader.readAsText(file);
+    e.target.value = '';
   };
 
   const handleReset = () => {
     if (confirm('確定要清除所有自訂修改，並恢復為遊戲初始預設資料嗎？')) {
-      dataService.resetToDefault();
-      onRefreshAll();
-      showStatus('🔄 已重置為預設資料！');
+      const res = dataService.resetToDefault();
+      if (res.ok) {
+        setLintWarnings([]);
+        setCalcDbLinkedDish(null);
+        showStatus('🔄 已重置為預設資料！');
+      } else if (res.error) {
+        setErrorMessage(res.error);
+      }
     }
   };
 
@@ -168,6 +212,71 @@ export const DataManager: React.FC<DataManagerProps> = ({
           </button>
         </div>
       </div>
+
+      {/* 錯誤 / 驗證警訊 / 計算機聯動提示列 */}
+      {errorMessage && (
+        <div className="bg-rose-950/60 border border-rose-500/40 text-rose-200 px-4 py-3 rounded-2xl flex items-start justify-between gap-3 text-xs">
+          <div className="flex items-start space-x-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <span>{errorMessage}</span>
+          </div>
+          <button onClick={() => setErrorMessage(null)} className="text-rose-300 hover:text-white shrink-0">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {lintWarnings.length > 0 && (
+        <div className="bg-amber-950/40 border border-amber-500/40 text-amber-200 px-4 py-3 rounded-2xl flex items-start justify-between gap-3 text-xs">
+          <div className="space-y-1">
+            <div className="font-bold flex items-center space-x-1.5 text-amber-300">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>已儲存，但偵測到 {lintWarnings.length} 項資料參照提醒（可能尚未登錄對應食材或副產物）：</span>
+            </div>
+            <ul className="list-disc list-inside text-amber-200/90 space-y-0.5">
+              {lintWarnings.slice(0, 5).map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+              {lintWarnings.length > 5 && <li>…其餘 {lintWarnings.length - 5} 項</li>}
+            </ul>
+          </div>
+          <button onClick={() => setLintWarnings([])} className="text-amber-300 hover:text-white shrink-0">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {calcDbLinkedDish && (
+        <div className="bg-cyan-950/40 border border-cyan-500/40 text-cyan-100 px-4 py-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-start space-x-2">
+            <Info className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+            <div>
+              <div className="font-bold text-cyan-200">
+                【{calcDbLinkedDish}】目前在過渡期計算機參數庫（calculatorDb）仍有既有對照資料
+              </div>
+              <div className="text-cyan-300/80 mt-0.5">
+                產線計算機目前優先讀取該參數庫；若希望立刻改由您剛修改的食譜樹即時推導，可一鍵切換為即時推導模式。
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center space-x-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleSwitchDishToLiveTree(calcDbLinkedDish)}
+              className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/50 font-bold transition-colors"
+            >
+              切換為即時食譜樹推導
+            </button>
+            <button
+              type="button"
+              onClick={() => setCalcDbLinkedDish(null)}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition-colors"
+            >
+              暫時維持原參數庫
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Floating Status Notification */}
       {statusMessage && (

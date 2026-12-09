@@ -1,6 +1,6 @@
 import { SandboxBlueprint, SandboxNodeData, SandboxConnection, SandboxPlanConfig } from '../core/sandbox/sandboxTypes';
 import { SyncConfig } from '../types';
-import { syncDataToGitHub } from './githubSync';
+import { syncDataToGitHub, GitHubSyncResult, SyncOptions } from './githubSync';
 import { getBuiltInBlueprints } from './builtInBlueprints';
 
 const STORAGE_KEY = 'snacktorio_sandbox_blueprints_v1';
@@ -13,6 +13,12 @@ export const isOfficialTutorialBlueprint = (bp: SandboxBlueprint) =>
   bp.id === 'bp_starter_generator' || bp.id === 'bp_tutorial_power';
 
 class SandboxBlueprintService {
+  private lastStorageError: string | null = null;
+
+  public getLastStorageError(): string | null {
+    return this.lastStorageError;
+  }
+
   /**
    * 一次性清理舊版預設官方藍圖，將專案庫移轉為 100% 使用者自建專案
    */
@@ -296,7 +302,10 @@ class SandboxBlueprintService {
       }
 
       if (count > 0) {
-        this.saveList([...itemsToAdd, ...currentList]);
+        const saveRes = this.saveList([...itemsToAdd, ...currentList]);
+        if (!saveRes.ok) {
+          return { success: false, importedCount: 0, message: saveRes.error || '儲存匯入專案失敗。' };
+        }
         return { success: true, importedCount: count, message: `✅ 成功匯入 ${count} 個產線專案！` };
       }
       return { success: false, importedCount: 0, message: '❌ JSON 格式不符合 Snacktorio 產線專案規格。' };
@@ -308,16 +317,25 @@ class SandboxBlueprintService {
   /**
    * 一鍵將所有專案與核心資料庫同步並提交至 GitHub
    */
-  public async syncToGitHub(config: SyncConfig, commitMessage?: string): Promise<{ success: boolean; message: string }> {
+  public async syncToGitHub(config: SyncConfig, commitMessage?: string, options?: SyncOptions): Promise<GitHubSyncResult> {
     const msg = commitMessage || `feat(sandbox): update ${this.getAllBlueprints().length} saved blueprints from web workbench`;
-    return await syncDataToGitHub(config, msg);
+    return await syncDataToGitHub(config, msg, options);
   }
 
-  private saveList(list: SandboxBlueprint[]) {
+  private saveList(list: SandboxBlueprint[]): { ok: boolean; error?: string } {
+    if (typeof localStorage === 'undefined') {
+      this.lastStorageError = null;
+      return { ok: true };
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-    } catch (e) {
-      console.error('儲存產線專案失敗', e);
+      this.lastStorageError = null;
+      return { ok: true };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      this.lastStorageError = `儲存產線專案失敗（可能超過瀏覽器空間上限）：${msg}`;
+      console.error(this.lastStorageError, e);
+      return { ok: false, error: this.lastStorageError };
     }
   }
 }
