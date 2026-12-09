@@ -1,4 +1,5 @@
 import { FluidTierInfo } from '../../types';
+import { FLOAT_EPS, ceilEps, gtEps } from '../math';
 
 /**
  * Autonomous pump sizing ladder matching Excel formulas
@@ -6,15 +7,16 @@ import { FluidTierInfo } from '../../types';
  * Threshold: if plant has void, threshold > 2.0 fl/s; else > 6.0 fl/s
  */
 export function sizeAutonomousPump(demand: number, hasVoid: boolean): FluidTierInfo {
-  if (demand <= 0) {
+  if (demand <= FLOAT_EPS) {
     return { demand: 0, regularPumps: 0, overclockPumps: 0, sludgeManipulators: 0, pumpPower: 0 };
   }
 
   const threshold = hasVoid ? 2.0 : 6.0;
-  const remainder = demand % 8;
-  const ocPumps = Math.floor(demand / 8) + (remainder > threshold ? 1 : 0);
-  const regDemandRemainder = remainder > threshold ? 0 : remainder;
-  const regPumps = Math.ceil(regDemandRemainder / 2.0);
+  const fullCycles = Math.floor((demand + FLOAT_EPS) / 8);
+  const remainder = Math.max(0, demand - fullCycles * 8);
+  const ocPumps = fullCycles + (gtEps(remainder, threshold) ? 1 : 0);
+  const regDemandRemainder = gtEps(remainder, threshold) ? 0 : remainder;
+  const regPumps = ceilEps(regDemandRemainder / 2.0);
   const sludgeManipulators = ocPumps; // 1 sludge manipulator per overclock pump
   const pumpPower = (ocPumps + regPumps + sludgeManipulators) * 1.0;
 
@@ -32,13 +34,15 @@ export function sizeAutonomousPump(demand: number, hasVoid: boolean): FluidTierI
  * Capacity: Overclock net 7 fl/s (gross 8 fl/s minus 1 fl/s self-consumed by its own sludge manipulator), Regular 2 fl/s
  */
 export function sizeVoidPump(totalVoidDemand: number): FluidTierInfo {
-  const demand = Number(Math.max(0, totalVoidDemand).toFixed(2));
+  const rawDemand = Math.max(0, totalVoidDemand);
+  const demand = Number(rawDemand.toFixed(2));
   let voidOverclockPumps = 0;
   let voidRegularPumps = 0;
-  if (demand > 0) {
-    const rem7 = demand % 7;
-    voidOverclockPumps = Math.floor(demand / 7) + (rem7 > 2.0 ? 1 : 0);
-    voidRegularPumps = (rem7 > 0 && rem7 <= 2.0) ? 1 : 0;
+  if (gtEps(rawDemand, 0)) {
+    const full7 = Math.floor((rawDemand + FLOAT_EPS) / 7);
+    const rem7 = Math.max(0, rawDemand - full7 * 7);
+    voidOverclockPumps = full7 + (gtEps(rem7, 2.0) ? 1 : 0);
+    voidRegularPumps = (gtEps(rem7, 0) && !gtEps(rem7, 2.0)) ? 1 : 0;
   }
   const voidSludgeManipulators = voidOverclockPumps;
   return {
@@ -73,11 +77,11 @@ export function settlePlantInfrastructure(input: PlantInfrastructureInput) {
 
   // 超頻門檻：全廠有任何虛空設施時 > 2 fl/s，否則 > 6 fl/s
   const hasVoidFacility = !!input.forceVoidFacility ||
-                          processVoid > 0 ||
+                          gtEps(processVoid, 0) ||
                           powerMode === 'overclock' ||
-                          waterDemand > 6.0 ||
-                          oilDemand > 6.0 ||
-                          input.transformations.some(t => t.demand > 6.0);
+                          gtEps(waterDemand, 6.0) ||
+                          gtEps(oilDemand, 6.0) ||
+                          input.transformations.some(t => gtEps(t.demand, 6.0));
 
   const water = sizeAutonomousPump(waterDemand, hasVoidFacility);
   const oil = sizeAutonomousPump(oilDemand, hasVoidFacility);
@@ -96,16 +100,18 @@ export function settlePlantInfrastructure(input: PlantInfrastructureInput) {
   let genSludgeManipulators = 0;
   let generatorSludgeVoid = 0;
   if (powerMode === 'overclock') {
-    const prelimFurnaces = Math.max(1, Math.ceil(prelimBaseLoad / 14.0));
-    genSludgeManipulators = Math.ceil(prelimFurnaces / 2.0);
+    const prelimFurnaces = Math.max(1, ceilEps(prelimBaseLoad / 14.0));
+    genSludgeManipulators = ceilEps(prelimFurnaces / 2.0);
     generatorSludgeVoid = genSludgeManipulators * 1.0;
   }
 
-  // 虛空泵階梯（超頻淨 7 fl/s = 毛 8 扣自耗 1；常規 2 fl/s）
-  const totalVoidDemand = Number((processVoid + pumpSludgeVoid + generatorSludgeVoid).toFixed(2));
-  const voidTier = sizeVoidPump(totalVoidDemand);
+  // 虛空泵階梯（超頻淨 7 fl/s = 毛 8 扣自耗 1；常規 2 fl/s）：保留完整精確值參與階梯計算，僅顯示欄位四捨五入
+  const totalVoidDemandRaw = processVoid + pumpSludgeVoid + generatorSludgeVoid;
+  const totalVoidDemand = Number(totalVoidDemandRaw.toFixed(2));
+  const voidTier = sizeVoidPump(totalVoidDemandRaw);
   const voidInfo: FluidTierInfo & { breakdown: { processVoid: number; generatorSludgeVoid: number; pumpSludgeVoid: number } } = {
     ...voidTier,
+    demand: totalVoidDemand,
     breakdown: { processVoid, generatorSludgeVoid, pumpSludgeVoid }
   };
 
@@ -122,10 +128,10 @@ export function settlePlantInfrastructure(input: PlantInfrastructureInput) {
   // 電網平衡：常規淨 3.5 FV/s/爐（2 爐 : 1 採煤）；超頻淨 14 FV/s/爐（2 爐 : 1 採煤 : 1 汙泥操縱機）
   let baseForFurnace = mainPower + totalPumpManipulatorPower + feederPower;
   const isOverclock = powerMode === 'overclock';
-  const furnaces = Math.max(1, Math.ceil(baseForFurnace / (isOverclock ? 14.0 : 3.5)));
-  const coalMiners = Math.ceil(furnaces / 2.0);
+  const furnaces = Math.max(1, ceilEps(baseForFurnace / (isOverclock ? 14.0 : 3.5)));
+  const coalMiners = ceilEps(furnaces / 2.0);
   if (isOverclock) {
-    const finalGenSludge = Math.ceil(furnaces / 2.0);
+    const finalGenSludge = ceilEps(furnaces / 2.0);
     const diff = finalGenSludge - genSludgeManipulators;
     genSludgeManipulators = finalGenSludge;
     totalSludgeManipulators += diff;

@@ -8,7 +8,7 @@ import {
   IntermediateRecipe,
   FluidTierInfo
 } from '../../types';
-import { parseFractionOrNumber, formatFractionOrDecimal, gcdArray } from '../math';
+import { parseFractionOrNumber, formatFractionOrDecimal, gcdArray, ceilEps } from '../math';
 import { isBasePlaceholder } from '../catalog';
 import { settlePlantInfrastructure } from './plantInfrastructure';
 import { matchByproductFeeders } from './byproductMatching';
@@ -153,7 +153,7 @@ export function calculateSingleDish(
 
     const demandRate = baseRateNum > 0 ? targetRate / baseRateNum : 0;
     const countExact = demandRate;
-    const countRounded = Math.ceil(demandRate);
+    const countRounded = ceilEps(demandRate);
 
     const warnings: string[] = [];
     if (p.machine === '混合機') {

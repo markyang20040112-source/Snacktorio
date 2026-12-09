@@ -35,6 +35,14 @@ const normConfusable = (s: string): string => [...s].map(c => CONFUSABLE[c] || c
 
 export const isEmptyRef = (n: unknown): boolean => n == null || n === '' || n === '無' || n === '-';
 
+/** 偵測未還原為分數的截斷長小數（小數位 >= 6 位且不含 '/'） */
+export const isTruncatedDecimal = (val: unknown): boolean => {
+  if (val === undefined || val === null) return false;
+  const s = String(val).trim();
+  if (!s || s.includes('/')) return false;
+  return /\.\d{6,}$/.test(s);
+};
+
 /**
  * 純資料完整性檢查（零 Node fs 依賴，供 CLI check 腳本與前端資料工作台共用）
  */
@@ -104,6 +112,25 @@ export function runDataLint(input: DataLintInput): DataLintResult {
   for (const p of calculatorDb?.processes || []) {
     ref(p.dish, `計算機參數庫 processes 的料理`);
     ref(p.machine, `計算機參數庫 processes「${p.dish}/${p.processName}」的機台`, machineNames);
+    if (isTruncatedDecimal(p.baseRate)) {
+      issues.push(`計算機參數庫 processes「${p.dish}/${p.processName}」的 baseRate (${p.baseRate}) 為 6 位以上截斷小數，請改為分數字串`);
+    }
+  }
+
+  for (const r of intermediate) {
+    for (const field of ['cycleTime', 'outputCount', 'fluidRate'] as const) {
+      if (isTruncatedDecimal(r[field])) {
+        issues.push(`中間配方「${r.name}」的 ${field} (${r[field]}) 為 6 位以上截斷小數，請改為精確數值`);
+      }
+    }
+  }
+
+  for (const r of recipes) {
+    for (const field of ['cycleTime', 'outputCount', 'fluidRate'] as const) {
+      if (isTruncatedDecimal(r[field])) {
+        issues.push(`食譜「${r.name}」的 ${field} (${r[field]}) 為 6 位以上截斷小數，請改為精確數值`);
+      }
+    }
   }
 
   for (const m of calculatorDb?.materials || []) {

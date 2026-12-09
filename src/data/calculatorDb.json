@@ -1327,7 +1327,7 @@
       "dish": "咒語餃子",
       "processName": "混合蟑螂奶油",
       "machine": "混合機",
-      "baseRate": 0.1666666667,
+      "baseRate": "1/6",
       "power": 1,
       "goblins": 2,
       "order": 0
@@ -1336,7 +1336,7 @@
       "dish": "咒語餃子",
       "processName": "攪拌蟑螂奶",
       "machine": "攪拌機",
-      "baseRate": 0.3333333333,
+      "baseRate": "1/3",
       "power": 1,
       "goblins": 2,
       "order": 0
@@ -1390,7 +1390,7 @@
       "dish": "咒語餃子",
       "processName": "重構泥沼蟑螂",
       "machine": "物質操縱機",
-      "baseRate": 0.6666666667,
+      "baseRate": "2/3",
       "power": 1,
       "goblins": 1,
       "order": 0
@@ -1759,7 +1759,7 @@
       "dish": "怪物庫克先生",
       "processName": "混合蟑螂奶油",
       "machine": "混合機",
-      "baseRate": 0.1666666667,
+      "baseRate": "1/6",
       "power": 1,
       "goblins": 2,
       "order": 0
@@ -1858,7 +1858,7 @@
       "dish": "怪物庫克先生",
       "processName": "開採鹽",
       "machine": "採掘機",
-      "baseRate": 0.09090909091,
+      "baseRate": "1/11",
       "power": 1,
       "goblins": 1,
       "order": 0
@@ -1984,7 +1984,7 @@
       "dish": "奶酪飛濺盤",
       "processName": "發酵軟質奶酪",
       "machine": "發酵罐",
-      "baseRate": 0.1666666667,
+      "baseRate": "1/6",
       "power": 1,
       "goblins": 2,
       "order": 0
@@ -2173,7 +2173,7 @@
       "dish": "恐慌帕尼爾",
       "processName": "開採鹽",
       "machine": "採掘機",
-      "baseRate": 0.1666666667,
+      "baseRate": "1/6",
       "power": 1,
       "goblins": 1,
       "order": 0
@@ -2218,7 +2218,7 @@
       "dish": "殺戮芝士麵",
       "processName": "攪拌蟑螂奶",
       "machine": "攪拌機",
-      "baseRate": 0.1333333333,
+      "baseRate": "2/15",
       "power": 1,
       "goblins": 2,
       "order": 0
@@ -2281,7 +2281,7 @@
       "dish": "殺戮芝士麵",
       "processName": "重構泥沼蟑螂",
       "machine": "物質操縱機",
-      "baseRate": 0.6666666667,
+      "baseRate": "2/3",
       "power": 1,
       "goblins": 1,
       "order": 0
@@ -2299,7 +2299,7 @@
       "dish": "殺戮芝士麵",
       "processName": "開採鹽",
       "machine": "採掘機",
-      "baseRate": 0.1666666667,
+      "baseRate": "1/6",
       "power": 1,
       "goblins": 1,
       "order": 0
@@ -2821,7 +2821,7 @@
       "dish": "撒旦紅燴飯",
       "processName": "開採鹽",
       "machine": "採掘機",
-      "baseRate": 0.1666666667,
+      "baseRate": "1/6",
       "power": 1,
       "goblins": 1,
       "order": 0
@@ -2947,7 +2947,7 @@
       "dish": "幽靈肉汁奶酪薯條",
       "processName": "開採鹽",
       "machine": "採掘機",
-      "baseRate": 0.1818181818,
+      "baseRate": "2/11",
       "power": 1,
       "goblins": 1,
       "order": 0
@@ -3100,7 +3100,7 @@
       "dish": "痛擊漢堡",
       "processName": "開採鹽",
       "machine": "採掘機",
-      "baseRate": 0.1818181818,
+      "baseRate": "2/11",
       "power": 1,
       "goblins": 1,
       "order": 0
@@ -3271,7 +3271,7 @@
       "dish": "刺菠蘿披薩",
       "processName": "開採鹽",
       "machine": "採掘機",
-      "baseRate": 0.1818181818,
+      "baseRate": "2/11",
       "power": 1,
       "goblins": 1,
       "order": 0
@@ -3415,7 +3415,7 @@
       "dish": "殺手薄餅",
       "processName": "重構泥沼蟑螂",
       "machine": "物質操縱機",
-      "baseRate": 0.6666666667,
+      "baseRate": "2/3",
       "power": 1,
       "goblins": 1,
       "order": 0
@@ -3424,7 +3424,7 @@
       "dish": "殺手薄餅",
       "processName": "開採鹽",
       "machine": "採掘機",
-      "baseRate": 0.1818181818,
+      "baseRate": "2/11",
       "power": 1,
       "goblins": 1,
       "order": 0

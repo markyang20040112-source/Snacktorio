@@ -2,7 +2,7 @@ import { Recipe, ProcessNode, FeederStrategy, DownstreamTarget, IntermediateReci
 import { calculateSingleDish, settlePlantInfrastructure, isScorchingDish, getProcessRealSurplusRate, sortProcessesDownstreamToUpstream, computeIntegerRatio } from './solver';
 import { matchParallelByproductFeeders, isBaseConsumerProcess } from './solver/byproductMatching';
 import { dataService } from '../services/dataService';
-import { formatFractionOrDecimal, gcdArray } from './math';
+import { formatFractionOrDecimal, gcdArray, ceilEps } from './math';
 
 /**
  * 產線平衡計算機（單道速查 / 多料理並聯）純運算層。
@@ -121,7 +121,7 @@ function consolidatePlan(
 
     // True merged gross requirement across the whole factory
     const mergedGrossBaseFeeders = baseConsumerProcesses.length > 0
-      ? baseConsumerProcesses.reduce((sum, p) => sum + Math.ceil(p.totalDemandRate), 0)
+      ? baseConsumerProcesses.reduce((sum, p) => sum + ceilEps(p.totalDemandRate), 0)
       : dishesWithManipulators.reduce((sum, d) => sum + d.calc!.baseFeeders.grossRequired, 0);
 
     const independentGrossSum = dishesWithManipulators.reduce((sum, d) => sum + d.calc!.baseFeeders.grossRequired, 0);
@@ -208,7 +208,7 @@ function consolidatePlan(
 
   const list = Array.from(processMap.values()).map(record => {
     // 注入機環境設施並聯整併法則：全廠共用同一片轉化池，並聯時整併為 1 台環境轉化機，節省其餘重複台數
-    const parallelRounded = record.machine === '注入機' ? 1 : Math.ceil(record.totalDemandRate);
+    const parallelRounded = record.machine === '注入機' ? 1 : ceilEps(record.totalDemandRate);
     const savedCount = record.independentSum - parallelRounded;
     return {
       ...record,
@@ -299,7 +299,7 @@ function consolidatePlan(
     item.calc.fluids.transformations.forEach(t => {
       const existing = allTransformations.find(x => x.fluid === t.fluid);
       if (existing) {
-        existing.demand = Number((existing.demand + t.demand).toFixed(2));
+        existing.demand = existing.demand + t.demand;
       } else {
         allTransformations.push({
           name: t.name,
@@ -318,13 +318,10 @@ function consolidatePlan(
     });
   });
 
-  totalWaterDemand = Number(totalWaterDemand.toFixed(2));
-  totalOilDemand = Number(totalOilDemand.toFixed(2));
-  // 全廠製程虛空需量：由整併後實際物質操縱機台數動態結算 (每台 1.0 fl/s)
+  // 全廠製程虛空需量：由整併後實際物質操縱機台數動態結算 (每台 1.0 fl/s)；保留完整精確值傳給基建結算
   totalProcessVoid = list
     .filter(p => p.machine === '物質操縱機' && !p.isBaseFeeder)
     .reduce((sum, p) => sum + p.parallelRounded, 0) * 1.0;
-  totalProcessVoid = Number(totalProcessVoid.toFixed(2));
 
   // 全廠基建結算（與單料理求解共用 settlePlantInfrastructure；totalMainPower 已含底料收割機）
   const infra = settlePlantInfrastructure({

@@ -3,6 +3,13 @@
 > 本檔案收錄自 `PROJECT_STATUS.md` 移出之完整歷史決策紀錄（原文逐字保留，未做任何改寫）。
 > 最新條目置於最上方；新的詳細紀錄請追加於「最新紀錄」區塊頂端，`PROJECT_STATUS.md` 僅保留精簡摘要。
 
+* **2026-12-09｜專案整改 Phase 4：連分數最簡整數比、`ceilEps` 浮點容差、菱形依賴記憶化與 `calculatorDb.json` 16 筆截斷小數還原**：
+  - **數學精度與分數升級 (`src/core/math.ts`)**：新增 `FLOAT_EPS = 1e-9`、`ceilEps`、`gtEps` 與連分數有理逼近 (`approximateFraction`)；`computeIntegerRatio` 改用有理逼近最小公倍數通分（清除 `1667:1667:1667:2000` 怪比例還原為精準 `5:5:5:6`），`formatFractionOrDecimal` 自動識別並呈現 `1/11`、`2/15`、`1/15` 等循環分數。
+  - **圖論過剩與後備公式修正 (`src/core/solver/capacity.ts`)**：`getProcessMaxOutputRate` 改用記憶化 `memo: Map` 與獨立路徑環檢測 `inStack`，解決菱形依賴把兄弟分支過剩產能誤判為 0；依玩家核實 (`Q-Data-4`) 移除物質操縱機錯寫 `史萊姆/骸骨 = 0.4` 的後備公式，統一由 `intermediateRecipes.json` 驅動。
+  - **全線 `ceilEps` 與移除中途截斷 (`plantInfrastructure.ts` / `solver/index.ts` / `parallelPlanner.ts`)**：將機台無條件進位與流體超頻階梯門檻統一改用 `ceilEps` / `gtEps`，移除計算中途過早 `.toFixed(2)`。
+  - **核心資料與守門 (`src/data/calculatorDb.json`, `src/core/dataLint.ts`)**：依玩家核准 (`Q-Data-5`) 還原 16 筆截斷長小數為精準分數字串（`2/15`、`1/3`、`2/3`、`1/6`、`1/11`、`2/11`）；`dataLint.ts` 新增攔截 6 位以上截斷長小數規則。
+  - **驗收與前後對照**：【殺戮芝士麵】24 份/分 `攪拌蟑螂奶` 由 `4 ➔ 3 台`（48 份/分由 `7 ➔ 6 台`）、【咒語餃子】60 份/分由 `4 ➔ 3 台`，40 處分流最簡比潔淨化，378 沙盒快照 0 差異，全廠 42 道料理數位雙生大體檢 **42/42 Healthy**，`npm test` 24/24 與 `npm run check` / `npm run build` 全數通過。
+
 * **2026-12-09｜專案整改 Phase 3：資料訂閱制、雲端與遠端衝突雙重防護 (`UI-OPT-2`)、工作台聯動與沙盒 `v2` 原子存檔**：
   - **`dataService` 訂閱制與 `UI-OPT-2` 衝突解決**：
     1. 新增 `src/core/dataHash.ts`（64-bit 確定性雜湊與具名表單差異比對）與 `src/services/useAppData.ts`（`useSyncExternalStore` 單一資料狀態來源），移除 `App.tsx` 的四份手動 `useState` 陣列與 `refreshAll`。

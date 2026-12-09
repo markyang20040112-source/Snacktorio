@@ -3,7 +3,17 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { parseFractionOrNumber, gcd, gcdArray, computeIntegerRatio } from '../src/core/math';
+import {
+  parseFractionOrNumber,
+  gcd,
+  gcdArray,
+  computeIntegerRatio,
+  ceilEps,
+  gtEps,
+  approximateFraction,
+  formatFractionOrDecimal,
+} from '../src/core/math';
+import { getProcessRealSurplusRate } from '../src/core/solver/capacity';
 import {
   sizeAutonomousPump,
   sizeVoidPump,
@@ -51,6 +61,24 @@ describe('core/math', () => {
     assert.equal(gcdArray([12, 18, 30]), 6);
     assert.deepEqual(computeIntegerRatio([0.2, 0.4, 0.6]), [1, 2, 3]);
     assert.deepEqual(computeIntegerRatio([0.5, 1.0]), [1, 2]);
+  });
+
+  it('uses continued-fraction approximation for repeating ratios and formats fractions accurately', () => {
+    assert.deepEqual(computeIntegerRatio([1 / 3, 2 / 3]), [1, 2]);
+    assert.deepEqual(computeIntegerRatio([0.2, 1 / 3]), [3, 5]);
+    assert.deepEqual(computeIntegerRatio([1 / 6, 1 / 3, 1 / 2]), [1, 2, 3]);
+    assert.deepEqual(approximateFraction(2 / 15, 60, 1e-6), { num: 2, den: 15 });
+    assert.equal(formatFractionOrDecimal(1 / 11), '1/11');
+    assert.equal(formatFractionOrDecimal(2 / 15), '2/15');
+    assert.equal(formatFractionOrDecimal(1 / 3), '1/3');
+    assert.equal(formatFractionOrDecimal(0.2), '0.2');
+  });
+
+  it('applies epsilon-tolerant ceilEps and gtEps to avoid floating-point inflation', () => {
+    assert.equal(ceilEps(3.00000000075), 3);
+    assert.equal(ceilEps(3.0001), 4);
+    assert.equal(gtEps(2.00000000001, 2.0), false);
+    assert.equal(gtEps(2.1, 2.0), true);
   });
 });
 
@@ -346,5 +374,52 @@ describe('services/dataService & githubSync & sandboxStorage', () => {
     assert.equal(res.validConnections.length, 1);
     assert.equal(res.validConnections[0].id, 'ok');
     assert.equal(res.droppedCount, 3);
+  });
+});
+
+describe('Phase 4 accuracy, diamond DAG surplus & dataLint', () => {
+  it('catches >=6-digit truncated decimals in dataLint', () => {
+    const res = runDataLint({
+      items: [
+        { island: 't', name: '甲', source: '收割機', isPerishable: false, spoilTime: null, spoilProduct: '無', attributes: '無', notes: '' },
+      ],
+      machines: [
+        { category: '加工', name: '機A', goblins: 1, power: 1, fluidType: '無', fluidRate: 0, baseRate: '0.2', notes: '' },
+      ],
+      intermediate: [],
+      recipes: [
+        { island: 't', name: '菜A', machine: '機A', fluidType: '無', fluidRate: 0, inputs: [{ name: '甲', count: 1 }], cycleTime: 5, outputCount: 1, notes: '' },
+      ],
+      calculatorDb: {
+        processes: [
+          { dish: '菜A', processName: '採收甲', machine: '機A', baseRate: 0.1333333333, power: 1, goblins: 1 }
+        ],
+        materials: [],
+      },
+    });
+    assert.ok(res.issues.some(msg => msg.includes('截斷小數')));
+  });
+
+  it('memoizes diamond DAG upstream supplies without clamping sibling branches to 0', () => {
+    const mockInter: IntermediateRecipe[] = [
+      { name: '中間X', machine: '混', fluidType: '無', fluidRate: 0, inputs: [{ name: '底料R', count: 1 }], cycleTime: 5, outputCount: 1 },
+      { name: '中間Y', machine: '烤', fluidType: '無', fluidRate: 0, inputs: [{ name: '中間X', count: 1 }], cycleTime: 5, outputCount: 1 },
+      { name: '匯流Z', machine: '組', fluidType: '無', fluidRate: 0, inputs: [{ name: '中間X', count: 1 }, { name: '中間Y', count: 1 }], cycleTime: 5, outputCount: 1 },
+    ];
+    const pR = { processName: '底料R', machine: '收割機', countRounded: 2, demandRate: 2 };
+    const pX = { processName: '中間X', machine: '混', countRounded: 2, demandRate: 2 };
+    const pY = { processName: '中間Y', machine: '烤', countRounded: 2, demandRate: 2 };
+    const pZ = { processName: '匯流Z', machine: '組', countRounded: 2, demandRate: 1 };
+    const surplus = getProcessRealSurplusRate(pZ, [pR, pX, pY, pZ], mockInter);
+    assert.ok(Math.abs(surplus - 0.2) < 1e-9, `expected 0.2 surplus, got ${surplus}`);
+  });
+
+  it('computes exact integer machine counts for Kill Cheesy Pasta and Spell Dumpling', () => {
+    const pasta24 = calculateSingleDish('殺戮芝士麵', 24 / 60, 'overclock', 'recycle');
+    const pasta48 = calculateSingleDish('殺戮芝士麵', 48 / 60, 'overclock', 'recycle');
+    const dumpling60 = calculateSingleDish('咒語餃子', 60 / 60, 'overclock', 'recycle');
+    assert.equal(pasta24?.processes.find(p => p.processName === '攪拌蟑螂奶')?.countRounded, 3);
+    assert.equal(pasta48?.processes.find(p => p.processName === '攪拌蟑螂奶')?.countRounded, 6);
+    assert.equal(dumpling60?.processes.find(p => p.processName === '攪拌蟑螂奶')?.countRounded, 3);
   });
 });
