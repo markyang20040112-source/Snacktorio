@@ -3,6 +3,15 @@
 > 本檔案收錄自 `PROJECT_STATUS.md` 移出之完整歷史決策紀錄（原文逐字保留，未做任何改寫）。
 > 最新條目置於最上方；新的詳細紀錄請追加於「最新紀錄」區塊頂端，`PROJECT_STATUS.md` 僅保留精簡摘要。
 
+* **2026-12-09｜專案整改 Phase 6B：統一單一配方樹引擎全線接管、退役 `calculatorDb.json` 與消除 76 處硬編碼名稱（42/42 數位雙生全過）**：
+  - **核心資料庫核實修正（經玩家同意）**：修正 `intermediateRecipes.json` `蒜泥蛋醬` 機台為 `攪拌機`、補登錄 `生義大利麵`（`擠出機`，`義大利麵團×1`，4s 產 1）、補齊 `麵糊` `蜘蛛蛋版`／`蛇蛋版`（共 68 筆），並為 `recipes.json` 克洛維娜 5 道料理（`咒語餃子`、`殺戮芝士麵`、`暴徒烤麵包`、`恐懼炸芝士`、`骨味炸米團`）補上預設 `sourceOverrides`。
+  - **統一單一配方樹引擎與顯式資料流 (`src/core/solver/`)**：
+    1. 重寫 `recipeTree.ts` (`buildUnifiedRecipeTree`) 依 `items.json` 自動往回追蹤放置熟成鏈（`Q-Data-2` 做法 A）並標記 `outputItem`、`outputIsFluid`、`recipeVariant` 與 `explicitInputs`。
+    2. 新增 `src/core/solver/fluidSplit.ts` 實作 `Q-Data-3` 連續流體平分與專線拆分演算法 (`planFluidDistribution`)，在單料理 (`recipeTree.ts`) 與跨料理並聯 (`parallelPlanner.ts`) 共用流體產線上自動判定共管平分或拆分專線；並為 `dishBlueprintSplitter.ts` 加入流體負載均分 (`evenLoadBalance`) 與變體後綴安全對接。
+    3. 全面消除 `processIdentity.ts`（72 處）、`fluidBom.ts`（2 處）、`recipeTree.ts`（2 處）共 **76 處硬編碼物品名**（`baseline.json` `hardcodedNames` 總數由 123 降至 47，整個 `src/core/solver/` 硬編碼數量歸零）。
+  - **徹底退役 `calculatorDb.json` 雙帳本**：刪除 `src/data/calculatorDb.json`（原 5,220 行舊帳本），並移除 `types`、`dataService`、`dataHash`、`githubSync`、`DataManager`、`DataConflictModal`、`referenceGuard`、`vite.config.ts`、`dataLint.ts` 與 `scripts/check/index.ts` 中所有 `calculatorDb` 相關欄位與切換／覆寫邏輯，達成「網頁工作台改一處，計算機／並聯／沙盒全系統即時同步」。
+  - **驗收**：`tests/invariants.test.ts` 擴充至 **32/32** 通過、全 42 道料理數位雙生 Stage 1 & Stage 2 體檢達成 **42/42 Healthy**、`npm run baseline` 未放寬棘輪通過、`npm run check`（0 警告）與 `npm run build` 全數通過。
+
 * **2026-12-09｜專案整改 Phase 6A：`糊糊` 補登錄、核心資料庫 Schema 統一、機台效率開放網頁修改、多來源雙層切換（0 警告、1,386 指紋 0 變更）**：
   - **玩家物理核實定案 (`Q-Data-1/2/3`)**：`酸奶油` 預設走 `蟑螂奶油` 並開放資料庫預設與計算機畫面雙層切換；放置熟成步驟於計算機工序表採用做法 A（警示區提示傳送帶格數，沙盒自動插緩衝節點）；流體平分遵循「平分所得 $\ge$ 實需即可共管」，不夠時預設分組拆專線並附註合流所需台數（將於 Phase 6B 實裝單一配方樹引擎）。
   - **`糊糊` 補登錄（全庫 0 警告）**：匯入玩家提供之像素圖示至 `public/icons/糊糊.png`，登錄至 `itemIcons.json`（151 筆）與 `items.json`（165 筆：`斯科瓦拉`、`冰塊融化`、`isPerishable: false`），`baseline.json` `knownDataIssues` 清空歸零。

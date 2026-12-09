@@ -13,7 +13,7 @@ import { isBasePlaceholder, machineSpec } from '../catalog';
 import { settlePlantInfrastructure } from './plantInfrastructure';
 import { matchByproductFeeders } from './byproductMatching';
 import { getProcessOutputItem, getProcessInputItems } from './processIdentity';
-import { generateProcessesFromRecipe } from './recipeTree';
+import { buildUnifiedRecipeTree, AgingChainInfo } from './recipeTree';
 import { getProcessRealSurplusRate } from './capacity';
 import { assignProcessTiers, sortProcessesDownstreamToUpstream, wireDownstreamTopology } from './topology';
 import { computeDishFluidDemands } from './fluidBom';
@@ -54,6 +54,7 @@ interface SolverAssembleParams {
   items: Item[];
   recipes: Recipe[];
   intermediateRecipes: IntermediateRecipe[];
+  agingChains?: AgingChainInfo[];
 }
 
 function assembleResult(params: SolverAssembleParams): CalculationResult {
@@ -63,7 +64,7 @@ function assembleResult(params: SolverAssembleParams): CalculationResult {
     totalRegularPumps, totalOverclockPumps, totalSludgeManipulators, totalPumpManipulatorPower,
     mainEquipmentPower, coalMinerPower, totalLoad, furnaces, coalMiners,
     genSludgeManipulators, coalRate, grossPower, netPower, surplusPower,
-    items, recipes, intermediateRecipes
+    items, recipes, intermediateRecipes, agingChains
   } = params;
 
   const totalMainMachines = processNodes.reduce((sum, p) => sum + p.countRounded, 0);
@@ -71,7 +72,7 @@ function assembleResult(params: SolverAssembleParams): CalculationResult {
 
   // Total goblins matching Excel D13 = SUM(F17:F100) + D9 + D10 + D12 + B10
   const totalGoblins = mainEquipmentGoblins + baseFeeders.goblins + totalPumpManipulatorPower + furnaces * 1 + coalMiners * 1;
-  const biochemicalWarnings = buildBiochemicalWarnings(dishName, processNodes, items, recipes, intermediateRecipes);
+  const biochemicalWarnings = buildBiochemicalWarnings(dishName, processNodes, items, recipes, intermediateRecipes, agingChains);
 
   return {
     dishName,
@@ -129,19 +130,16 @@ export function calculateSingleDish(
   feederStrategy: FeederStrategy = 'dedicated',
   sourceOverrides?: Record<string, string>
 ): CalculationResult | null {
-  const calcDb = dataService.getCalculatorDb();
   const machines = dataService.getMachines();
   const items = dataService.getItems();
   const recipes = dataService.getRecipes();
   const intermediateRecipes = dataService.getIntermediateRecipes();
 
-  // 1. Get processes for this dish
-  let processesRaw = calcDb.processes.filter(p => p.dish === dishName);
-  if (processesRaw.length === 0) {
-    const r = recipes.find(rec => rec.name === dishName);
-    if (!r) return null;
-    processesRaw = generateProcessesFromRecipe(dishName, recipes, intermediateRecipes, items, machines, sourceOverrides);
-  }
+  const dishRec = recipes.find(rec => rec.name === dishName);
+  if (!dishRec) return null;
+
+  const treeRes = buildUnifiedRecipeTree(dishName, recipes, intermediateRecipes, items, machines, sourceOverrides, targetRate);
+  const processesRaw = treeRes.processes;
 
   const machineMap = new Map(machines.map(m => [m.name, m]));
   const processNodes: ProcessNode[] = [];
@@ -150,12 +148,7 @@ export function calculateSingleDish(
     const mach = machineMap.get(p.machine);
     const powerPerUnit = mach ? mach.power : p.power;
     const goblinsPerUnit = mach ? mach.goblins : p.goblins;
-    let baseRateNum = parseFractionOrNumber(p.baseRate);
-    let customRateScaled = false;
-    if ((p.machine === '採掘機' || p.machine === '收割機') && mach?.outputRate && mach.outputRate > 0 && Math.abs(mach.outputRate - 0.2) > 1e-9) {
-      baseRateNum = baseRateNum * (mach.outputRate / 0.2);
-      customRateScaled = true;
-    }
+    const baseRateNum = parseFractionOrNumber(p.baseRate);
 
     const demandRate = baseRateNum > 0 ? targetRate / baseRateNum : 0;
     const countExact = demandRate;
@@ -166,7 +159,9 @@ export function calculateSingleDish(
       warnings.push('流體消耗特殊值：固定 0.5 fl/s (4秒2fl)');
     }
     if (p.machine === '攪拌機') {
-      warnings.push('1:1 獨立專線直供（多台嚴禁合流為單管）');
+      warnings.push(p.splitNote || '連續流體供給：平分所得流率 >= 實需即可共管，不足時拆專線直供');
+    } else if (p.splitNote) {
+      warnings.push(p.splitNote);
     }
     if (p.machine === '注入機') {
       warnings.push('環境原位轉化：於水池/油池原位轉化，需專屬泵機抽取');
@@ -174,7 +169,8 @@ export function calculateSingleDish(
     if (p.machine === '物質操縱機') {
       warnings.push('異界重構：每台需 1.0 fl/s 虛空 ＋ 1 台底料收割機');
     }
-    const matchingInter = intermediateRecipes.find(r => r.name === p.processName);
+    const targetName = p.outputItem || p.processName;
+    const matchingInter = intermediateRecipes.find(r => r.name === targetName);
     if (p.machine !== '物質操縱機' && matchingInter && matchingInter.inputs?.some(inp => isBasePlaceholder(inp.name))) {
       warnings.push('泛用底料供給：每台需 1 台底料收割機直供任意原料');
     }
@@ -183,7 +179,7 @@ export function calculateSingleDish(
       processName: p.processName,
       machine: p.machine,
       baseRate: baseRateNum,
-      baseRateDisplay: customRateScaled ? formatFractionOrDecimal(baseRateNum) : formatFractionOrDecimal(baseRateNum, p.baseRate),
+      baseRateDisplay: formatFractionOrDecimal(baseRateNum),
       demandRate,
       countExact,
       countRounded,
@@ -193,7 +189,12 @@ export function calculateSingleDish(
       fluidRate: mach?.fluidRate || 0,
       fluidType: mach?.fluidType || '無',
       topology: '',
-      warnings
+      warnings,
+      outputItem: p.outputItem,
+      outputIsFluid: p.outputIsFluid,
+      recipeVariant: p.recipeVariant,
+      explicitInputs: p.explicitInputs,
+      splitTargetLabels: p.splitTargetLabels,
     });
   }
 
@@ -242,7 +243,7 @@ export function calculateSingleDish(
   const consumerMachines = Array.from(new Set(baseConsumerNodes.map(p => p.machine)));
   const primaryConsumerMachine = consumerMachines.length === 1 ? consumerMachines[0] : (consumerMachines.length > 1 ? consumerMachines.join('、') : '物質操縱機');
 
-  wireDownstreamTopology(nodeContexts, primaryConsumerMachine, recipes, intermediateRecipes);
+  wireDownstreamTopology(nodeContexts, primaryConsumerMachine, recipes, intermediateRecipes, items);
 
   // 先行計算拓撲層級 (tier)，以利底料起始啟動機依層級深度進行最優評選
   assignProcessTiers(processNodes);
@@ -279,8 +280,7 @@ export function calculateSingleDish(
     targetRate,
     processNodes,
     recipes,
-    intermediateRecipes,
-    calcDb.materials
+    intermediateRecipes
   );
 
   // 全廠基建結算（泵機階梯、虛空閉環、電網 2:1 / 2:1:1）— 與多料理並聯共用 settlePlantInfrastructure
@@ -326,6 +326,7 @@ export function calculateSingleDish(
     surplusPower: infra.surplusPower,
     items,
     recipes,
-    intermediateRecipes
+    intermediateRecipes,
+    agingChains: treeRes.agingChains
   });
 }

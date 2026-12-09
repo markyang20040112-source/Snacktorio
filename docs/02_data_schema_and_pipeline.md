@@ -10,10 +10,9 @@
 |---|---|---|---|
 | `machines.json` | 機器設備（20 筆） | `name` | 耗電 (`power`)、妖精數 (`goblins`) 與流體規格之單一事實來源 |
 | `items.json` | 食材與物品（165 筆，含 `糊糊`） | `name` | 記載來源 (`source`)、腐壞變質 (`isPerishable`, `spoilTime`, `spoilProduct`) 與結構化屬性 (`attributes: string[]`) |
-| `intermediateRecipes.json` | 中間加工配方（66 筆） | `(name, variant / inputs)` | 允許同名替代做法（加註 `variant` 標籤，如「義大利麵團」`蜘蛛蛋版`／`蛇蛋版`） |
+| `intermediateRecipes.json` | 中間加工配方（68 筆） | `(name, variant / inputs)` | 允許同名替代做法（加註 `variant` 標籤，如「義大利麵團」／「麵糊」`蜘蛛蛋版`／`蛇蛋版`） |
 | `recipes.json` | 終端料理食譜（42 筆） | `name` | 自動廚師機終端出餐配方（最多 4 固體 1:1:1:1 ＋ 1 持續液體 ＋ 選填 `sourceOverrides`） |
 | `itemIcons.json` | 圖標檔名對照（151 筆） | 物品／機台名 | **鐵律**：嚴禁收錄僅作為終端菜餚的料理名稱 |
-| `calculatorDb.json` *(過渡期)* | 歷史展開工序表（412 筆）與流體需量（251 筆） | `dish` | 目前僅作為 Phase 6B 逐欄核對之過渡基準，待新統一引擎驗收完成後移除 |
 | `sandboxBlueprints.json` | 使用者自訂／修改之沙盒專案 | `id` | 官方料理藍圖已改於執行期由 `builtInBlueprints.ts` 自動生成，不存於此 |
 
 ---
@@ -74,7 +73,7 @@ src/data/*.json
   │
   ▼ (dataService 載入 + dataLint 檢核)
 src/core/solver/index.ts (calculateSingleDish)
-  ├─ 1. 取得工序表 (目前優先讀 calculatorDb.processes，缺項走 recipeTree.ts BFS)
+  ├─ 1. recipeTree.ts + fluidSplit.ts 統一單一配方樹展開（自動追蹤熟成鏈與流體平分拆專線）
   ├─ 2. 依 parseFractionOrNumber 計算精確需求台數與整數進位
   ├─ 3. topology.ts 推導上下游流向與分流配比
   ├─ 4. byproductMatching.ts 執行副產物折抵底料收割機

@@ -16,7 +16,6 @@ export interface DataVersionConflict {
   savedBaseHash: string | null;
   bundledHash: string;
   diffs: DatasetTableDiff[];
-  calculatorDbChanged: boolean;
 }
 
 /** 確定性 64-bit 字串雜湊（雙 32-bit FNV-1a/mix 累加器，回傳 16 位十六進位字串） */
@@ -40,14 +39,12 @@ export function computeDatasetHash(dataset: {
   items: unknown;
   intermediateRecipes: unknown;
   recipes: unknown;
-  calculatorDb: unknown;
 }): string {
   return hashString64(JSON.stringify({
     machines: dataset.machines,
     items: dataset.items,
     intermediateRecipes: dataset.intermediateRecipes,
     recipes: dataset.recipes,
-    calculatorDb: dataset.calculatorDb,
   }));
 }
 

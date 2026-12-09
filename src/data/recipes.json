@@ -397,7 +397,10 @@
     ],
     "cycleTime": 5,
     "outputCount": 1,
-    "notes": "需持續通入白醬(1 fl/s)；由綠色史萊姆、義大利麵團與土豆組裝而成。"
+    "notes": "需持續通入白醬(1 fl/s)；由綠色史萊姆、義大利麵團與土豆組裝而成。",
+    "sourceOverrides": {
+      "義大利麵團": "蛇蛋版"
+    }
   },
   {
     "island": "克洛文納 (Clovina)",
@@ -445,7 +448,11 @@
     ],
     "cycleTime": 5,
     "outputCount": 1,
-    "notes": "需持續通入青醬(1 fl/s)；由麵包與塔瑪茄泥組裝而成。"
+    "notes": "需持續通入青醬(1 fl/s)；由麵包與塔瑪茄泥組裝而成。",
+    "sourceOverrides": {
+      "青醬": "歐琴版",
+      "塔瑪茄泥": "香豆蔻版"
+    }
   },
   {
     "island": "克洛文納 (Clovina)",
@@ -633,7 +640,10 @@
     ],
     "cycleTime": 5,
     "outputCount": 1,
-    "notes": "無需液體；由硬質奶酪、煮熟的通心粉、蟑螂黃油與歐琴組裝而成；涉及 20s+30s 奶酪時序熟成。"
+    "notes": "無需液體；由硬質奶酪、煮熟的通心粉、蟑螂黃油與歐琴組裝而成；涉及 20s+30s 奶酪時序熟成。",
+    "sourceOverrides": {
+      "義大利麵團": "蛇蛋版"
+    }
   },
   {
     "island": "克洛文納 (Clovina)",
@@ -653,7 +663,10 @@
     ],
     "cycleTime": 5,
     "outputCount": 1,
-    "notes": "需持續通入麵糊(1 fl/s)；由中等熟成奶酪與麵包糠組裝而成；涉及奶酪與麵團時序發酵。"
+    "notes": "需持續通入麵糊(1 fl/s)；由中等熟成奶酪與麵包糠組裝而成；涉及奶酪與麵團時序發酵。",
+    "sourceOverrides": {
+      "麵糊": "蛇蛋版"
+    }
   },
   {
     "island": "克洛文納 (Clovina)",
@@ -729,7 +742,10 @@
     ],
     "cycleTime": 5,
     "outputCount": 1,
-    "notes": "需持續通入麵糊 (1 fl/s)；由軟質奶酪、水稻與麵包糠組裝而成。"
+    "notes": "需持續通入麵糊 (1 fl/s)；由軟質奶酪、水稻與麵包糠組裝而成。",
+    "sourceOverrides": {
+      "麵糊": "蛇蛋版"
+    }
   },
   {
     "island": "克洛文納 (Clovina)",

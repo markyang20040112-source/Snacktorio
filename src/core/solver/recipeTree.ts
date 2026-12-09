@@ -1,32 +1,139 @@
 import { Recipe, IntermediateRecipe, Item, Machine, CalculatorProcess } from '../../types';
 import { PROCESS_ACTION_VERBS } from '../actionVerbs';
-import { isNonMaterialInput, isNoneOrEnvFluid } from '../catalog';
+import { isNonMaterialInput, isNoneOrEnvFluid, rawSourceMachine, buildFluidNameSet, isFluidName } from '../catalog';
+import { ceilEps } from '../math';
 import { resolveIntermediateRecipe } from '../sourceOptions';
 import { isTerrainOrPlant } from './processIdentity';
+import { planFluidDistribution, FluidConsumerGroup, FluidSplitResult } from './fluidSplit';
 
-export function generateProcessesFromRecipe(
+export interface AgingStep {
+  from: string;
+  to: string;
+  seconds: number;
+}
+
+export interface AgingChainInfo {
+  rawSourceItem: string;
+  targetItem: string;
+  totalSeconds: number;
+  steps: AgingStep[];
+}
+
+export interface FluidSplitSummary {
+  fluidName: string;
+  supplierMachine: string;
+  splitResult: FluidSplitResult;
+}
+
+export interface UnifiedRecipeTreeResult {
+  processes: CalculatorProcess[];
+  agingChains: AgingChainInfo[];
+  fluidSplitNotes: FluidSplitSummary[];
+}
+
+function getProcessVerbPrefix(machine: string, rName: string): string {
+  if (PROCESS_ACTION_VERBS.test(rName) || rName.startsWith('煮熟的')) return '';
+  switch (machine) {
+    case '物質操縱機': return '重構';
+    case '採掘機': return '開採';
+    case '收割機': return '採收';
+    case '混合機': return '混合';
+    case '烤箱': return '烘烤';
+    case '發酵罐': return '發酵';
+    case '油炸鍋': return '炸';
+    case '研磨機': return '研磨';
+    case '擠出機': return '擠出';
+    case '煮鍋': return '水煮';
+    case '攪拌機': return '攪拌';
+    case '注入機': return '';
+    default: return '';
+  }
+}
+
+/** 建立「目標熟成產物 -> 可產出此物之腐壞前置食材陣列」索引 */
+function buildSpoilParentsMap(items: readonly Item[]): Map<string, Item[]> {
+  const map = new Map<string, Item[]>();
+  for (const it of items) {
+    if (it.isPerishable && it.spoilProduct) {
+      const list = map.get(it.spoilProduct) || [];
+      list.push(it);
+      map.set(it.spoilProduct, list);
+    }
+  }
+  return map;
+}
+
+/**
+ * 沿著 items.json 的腐壞/熟成鏈逆向回溯，直到找到有中間配方或原始採集的起始食材。
+ */
+function traceSpoilageChain(
+  targetItem: string,
+  spoilParents: Map<string, Item[]>,
+  intermediateRecipes: readonly IntermediateRecipe[],
+  mergedOverrides: Record<string, string>
+): AgingChainInfo | null {
+  if (resolveIntermediateRecipe(targetItem, intermediateRecipes, mergedOverrides)) return null;
+  if (!spoilParents.has(targetItem)) return null;
+
+  let curr = targetItem;
+  const steps: AgingStep[] = [];
+  const visited = new Set<string>([curr]);
+  let totalSeconds = 0;
+
+  while (!resolveIntermediateRecipe(curr, intermediateRecipes, mergedOverrides) && spoilParents.has(curr)) {
+    const parents = spoilParents.get(curr)!;
+    const overrideKey = mergedOverrides[curr];
+    const chosen = (overrideKey && parents.find(p => p.name === overrideKey)) || parents[0];
+    if (!chosen || visited.has(chosen.name)) break;
+    visited.add(chosen.name);
+    const sec = Number(chosen.spoilTime) || 0;
+    steps.unshift({ from: chosen.name, to: curr, seconds: sec });
+    totalSeconds += sec;
+    curr = chosen.name;
+  }
+
+  if (steps.length === 0) return null;
+  return { rawSourceItem: curr, targetItem, totalSeconds, steps };
+}
+
+/**
+ * 統一配方樹展開引擎（Phase 6B 核心）：
+ * 1. 支援 Q-Data-1 替代配方選擇（sourceOverrides）。
+ * 2. 支援 Q-Data-2 自然放置腐壞／熟成鏈自動回溯（做法 A：只列實際機台，回傳 agingChains 供緩衝提示與藍圖使用）。
+ * 3. 支援 Q-Data-3 連續流體平分檢驗（夠用不拆專線；不足時自動分組拆專線並附註合流台數）。
+ */
+export function buildUnifiedRecipeTree(
   dishName: string,
-  recipes: Recipe[],
-  intermediateRecipes: IntermediateRecipe[],
-  items: Item[],
-  machines: Machine[],
-  sourceOverrides?: Record<string, string>
-): CalculatorProcess[] {
+  recipes: readonly Recipe[],
+  intermediateRecipes: readonly IntermediateRecipe[],
+  items: readonly Item[],
+  machines: readonly Machine[],
+  sourceOverrides?: Record<string, string>,
+  targetRate = 0.2
+): UnifiedRecipeTreeResult {
   const dishRec = recipes.find(r => r.name === dishName);
-  if (!dishRec) return [];
-  const mergedOverrides = { ...(dishRec.sourceOverrides || {}), ...(sourceOverrides || {}) };
+  if (!dishRec) return { processes: [], agingChains: [], fluidSplitNotes: [] };
 
-  const processes: CalculatorProcess[] = [];
+  const mergedOverrides = { ...(dishRec.sourceOverrides || {}), ...(sourceOverrides || {}) };
   const machMap = new Map(machines.map(m => [m.name, m]));
+  const itemMap = new Map(items.map(i => [i.name, i]));
+  const fluidNames = buildFluidNameSet([...recipes], [...intermediateRecipes]);
+  const spoilParents = buildSpoilParentsMap(items);
 
   const outCnt = dishRec.outputCount || 1;
   const cycle = dishRec.cycleTime || 5;
   const chefBaseRate = outCnt / cycle;
   const chefMach = machMap.get('自動廚師機');
+  const chefInputs = (dishRec.inputs || [])
+    .filter(i => !isNonMaterialInput(i.name) && i.count > 0)
+    .map(i => ({ name: i.name, count: i.count, isFluid: false }));
+  if (dishRec.fluidType && dishRec.fluidType !== '無') {
+    chefInputs.push({ name: dishRec.fluidType, count: dishRec.fluidRate || 1, isFluid: true });
+  }
 
+  const processes: CalculatorProcess[] = [];
   let order = 1;
 
-  // 1. 終端組裝工序
   processes.push({
     dish: dishName,
     processName: '終端組裝',
@@ -34,10 +141,30 @@ export function generateProcessesFromRecipe(
     baseRate: chefBaseRate,
     power: chefMach?.power || 0,
     goblins: chefMach?.goblins || 1,
-    order: order++
+    order: order++,
+    outputItem: dishName,
+    outputIsFluid: false,
+    explicitInputs: chefInputs,
   });
 
-  // 2. 廣度優先遍歷向上追溯原料與中間配方
+  // 追蹤下游對各非環境流體的消費需求，供 Q-Data-3 流體平分檢驗
+  interface RawFluidDemand {
+    consumerLabel: string;
+    consumerMachine: string;
+    consumerBaseRate: number; // dishes/s per consumer machine
+    fluidPerDish: number;     // fluid units per dish drawn by this consumer
+  }
+  const fluidConsumersMap = new Map<string, RawFluidDemand[]>();
+  const addFluidConsumer = (fluidName: string, entry: RawFluidDemand) => {
+    const list = fluidConsumersMap.get(fluidName) || [];
+    const existing = list.find(
+      x => x.consumerLabel === entry.consumerLabel && x.consumerMachine === entry.consumerMachine
+    );
+    if (existing) existing.fluidPerDish += entry.fluidPerDish;
+    else list.push(entry);
+    fluidConsumersMap.set(fluidName, list);
+  };
+
   const queue: { name: string; reqPerDish: number; path: string[] }[] = [];
   (dishRec.inputs || []).forEach(inp => {
     if (!isNonMaterialInput(inp.name) && inp.count > 0) {
@@ -47,9 +174,14 @@ export function generateProcessesFromRecipe(
 
   if (dishRec.fluidType && !isNoneOrEnvFluid(dishRec.fluidType)) {
     const fRate = dishRec.fluidRate || 1;
-    const dishCycle = dishRec.cycleTime || 5;
-    // 終端組裝單次耗時 dishCycle 秒，持續通入 fRate fl/s，單次耗水量 = fRate * dishCycle，產出 outCnt 份料理
-    queue.push({ name: dishRec.fluidType, reqPerDish: (fRate * dishCycle) / outCnt, path: [dishName] });
+    const reqFluid = (fRate * cycle) / outCnt;
+    addFluidConsumer(dishRec.fluidType, {
+      consumerLabel: '終端組裝',
+      consumerMachine: dishRec.machine || '自動廚師機',
+      consumerBaseRate: chefBaseRate,
+      fluidPerDish: reqFluid,
+    });
+    queue.push({ name: dishRec.fluidType, reqPerDish: reqFluid, path: [dishName] });
   }
 
   interface InterNodeData {
@@ -58,26 +190,24 @@ export function generateProcessesFromRecipe(
   }
   const interMap = new Map<string, InterNodeData>();
   const rawMap = new Map<string, { machine: string; countPerDish: number }>();
+  const agingMap = new Map<string, AgingChainInfo>();
 
   while (queue.length > 0) {
     const { name, reqPerDish, path } = queue.shift()!;
-    if (isNonMaterialInput(name)) {
-      continue;
-    }
+    if (isNonMaterialInput(name)) continue;
 
     const inter = resolveIntermediateRecipe(name, intermediateRecipes, mergedOverrides);
     if (inter) {
-      const ikey = inter.name;
+      const ikey = `${inter.name}::${inter.variant || inter.machine}`;
 
-      // 原位轉化機制 (Injector In-situ Transformation Rule):
-      // 注入機直接置於環境池中，單道料理只需 1 台注入機原位轉化，單次固定消耗 1 個辛香料 (0.2/s)，不隨下游流體抽取量倍增。
+      // 原位轉化機制（注入機固定 1 台置於環境池，不隨抽液量倍增）
       if (inter.machine === '注入機') {
         if (!interMap.has(ikey)) {
           interMap.set(ikey, { recipe: inter, countPerDish: 1 });
-          const newPath = [...path, ikey];
+          const newPath = [...path, inter.name];
           (inter.inputs || []).forEach(inp => {
             if (!isNonMaterialInput(inp.name) && inp.count > 0) {
-              queue.push({ name: inp.name, reqPerDish: inp.count * 1, path: newPath });
+              queue.push({ name: inp.name, reqPerDish: inp.count, path: newPath });
             }
           });
         }
@@ -89,15 +219,12 @@ export function generateProcessesFromRecipe(
       }
       interMap.get(ikey)!.countPerDish += reqPerDish;
 
-      // DAG 死循環防護：若在同一溯源路徑中重複出現則中斷；但允許多個不同下游工序匯流消費同一中間物料
-      if (path.includes(ikey)) {
-        continue;
-      }
+      if (path.includes(inter.name)) continue;
 
       const iOut = inter.outputCount || 1;
       const iCycle = inter.cycleTime || 5;
       const cycles = reqPerDish / iOut;
-      const newPath = [...path, ikey];
+      const newPath = [...path, inter.name];
 
       (inter.inputs || []).forEach(inp => {
         if (!isNonMaterialInput(inp.name) && inp.count > 0) {
@@ -106,57 +233,147 @@ export function generateProcessesFromRecipe(
       });
       if (inter.fluidType && !isNoneOrEnvFluid(inter.fluidType)) {
         const fRate = inter.fluidRate || 1;
-        // 中間工序單週期耗時 iCycle 秒，持續通入 fRate fl/s，每週期耗液量 = fRate * iCycle
-        queue.push({ name: inter.fluidType, reqPerDish: fRate * iCycle * cycles, path: newPath });
+        const fluidReq = fRate * iCycle * cycles;
+        addFluidConsumer(inter.fluidType, {
+          consumerLabel: getProcessVerbPrefix(inter.machine, inter.name) + inter.name,
+          consumerMachine: inter.machine,
+          consumerBaseRate: (iOut / iCycle) / (interMap.get(ikey)!.countPerDish || reqPerDish),
+          fluidPerDish: fluidReq,
+        });
+        queue.push({ name: inter.fluidType, reqPerDish: fluidReq, path: newPath });
       }
-    } else {
-      if (isTerrainOrPlant(name)) {
-        continue;
-      }
-      const it = items.find(i => i.name === name);
-      let harvestMach = '收割機';
-      const src = it?.source || '';
-      if (src.includes('採掘') || src.includes('礦') || ['鹽', '石', '粉'].some(k => name.includes(k))) {
-        harvestMach = '採掘機';
-      } else if (src.includes('物質操縱') || src.includes('異界') || src.includes('重構') || ['史萊姆', '蟑螂', '蜘蛛', '蛇蛋', '骸骨', '仙子'].some(k => name.includes(k))) {
-        harvestMach = '物質操縱機';
-      }
-
-      if (!rawMap.has(name)) {
-        rawMap.set(name, { machine: harvestMach, countPerDish: 0 });
-      }
-      rawMap.get(name)!.countPerDish += reqPerDish;
+      continue;
     }
+
+    // 2. 放置熟成／腐壞鏈回溯（如 酸奶油 ← 蟑螂奶油、硬質奶酪 ← 軟質奶酪）
+    const aging = traceSpoilageChain(name, spoilParents, intermediateRecipes, mergedOverrides);
+    if (aging) {
+      agingMap.set(`${aging.rawSourceItem}->${aging.targetItem}`, aging);
+      queue.push({ name: aging.rawSourceItem, reqPerDish, path: [...path, name] });
+      continue;
+    }
+
+    // 3. 基礎原料與地圖採集
+    if (isTerrainOrPlant(name)) continue;
+
+    const it = itemMap.get(name);
+    const harvestMach = rawSourceMachine(it);
+    if (!rawMap.has(name)) {
+      rawMap.set(name, { machine: harvestMach, countPerDish: 0 });
+    }
+    rawMap.get(name)!.countPerDish += reqPerDish;
   }
 
-  // 3. 轉換中間配方為工序節點
-  const getVerb = (machine: string, rName: string): string => {
-    if (PROCESS_ACTION_VERBS.test(rName)) return '';
-    switch (machine) {
-      case '物質操縱機': return '重構';
-      case '採掘機': return '開採';
-      case '收割機': return '採收';
-      case '混合機': return '混合';
-      case '烤箱': return '烘烤';
-      case '發酵罐': return '發酵';
-      case '油炸鍋': return '炸';
-      case '研磨機': return '研磨';
-      case '擠出機': return '擠出';
-      case '煮鍋': return '水煮';
-      case '攪拌機': return '攪拌';
-      case '注入機': return '';
-      default: return '';
+  // 重新正規化每個消費者的單台 baseRate（因為菱形依賴可能先累加了一部分 countPerDish）
+  interMap.forEach(data => {
+    const r = data.recipe;
+    const totalReq = data.countPerDish;
+    const rOut = r.outputCount || 1;
+    const rCycle = r.cycleTime || 5;
+    const trueBaseRate = totalReq > 0 ? (rOut / rCycle) / totalReq : (rOut / rCycle);
+    const pname = getProcessVerbPrefix(r.machine, r.name) + r.name;
+    if (r.fluidType && !isNoneOrEnvFluid(r.fluidType)) {
+      const list = fluidConsumersMap.get(r.fluidType);
+      const entry = list?.find(x => x.consumerLabel === pname && x.consumerMachine === r.machine);
+      if (entry) entry.consumerBaseRate = trueBaseRate;
     }
-  };
+  });
+
+  // 計算 Q-Data-3 非環境流體之平分／專線拆分建議
+  const fluidSplitNotes: FluidSplitSummary[] = [];
+  fluidConsumersMap.forEach((rawConsumers, fluidName) => {
+    if (rawConsumers.length < 2) return;
+    const supplierInter = Array.from(interMap.values()).find(d => d.recipe.name === fluidName)?.recipe;
+    if (!supplierInter || supplierInter.machine === '注入機') return;
+    const supplierRate = (supplierInter.outputCount || 5) / (supplierInter.cycleTime || 5);
+
+    const groups: FluidConsumerGroup[] = rawConsumers.map(c => {
+      const machCount = Math.max(1, ceilEps(targetRate / (c.consumerBaseRate || 0.2)));
+      const totalFlowAtTarget = c.fluidPerDish * targetRate;
+      return {
+        label: c.consumerLabel,
+        machine: c.consumerMachine,
+        count: machCount,
+        perMachineDemand: totalFlowAtTarget / machCount,
+      };
+    });
+
+    const splitResult = planFluidDistribution(groups, supplierRate);
+    fluidSplitNotes.push({
+      fluidName,
+      supplierMachine: supplierInter.machine,
+      splitResult,
+    });
+  });
 
   interMap.forEach(data => {
     const r = data.recipe;
     const totalReq = data.countPerDish;
     const rOut = r.outputCount || 1;
     const rCycle = r.cycleTime || 5;
-    const baseRate = totalReq > 0 ? (rOut / rCycle) / totalReq : (rOut / rCycle);
+    const baseRate = r.machine === '注入機'
+      ? (rOut / rCycle)
+      : (totalReq > 0 ? (rOut / rCycle) / totalReq : (rOut / rCycle));
     const mInfo = machMap.get(r.machine);
-    const pname = getVerb(r.machine, r.name) + r.name;
+    const pname = getProcessVerbPrefix(r.machine, r.name) + r.name;
+    const outputIsFluid = r.machine === '注入機' || isFluidName(r.name, fluidNames, [...items]);
+    const explicitInputs = (r.inputs || [])
+      .filter(i => Boolean(i.name) && i.name !== '無' && i.name !== '無(空載)' && i.count > 0)
+      .map(i => ({ name: i.name, count: i.count, isFluid: false }));
+    if (r.machine !== '注入機' && r.fluidType && r.fluidType !== '無') {
+      explicitInputs.push({ name: r.fluidType, count: r.fluidRate || 1, isFluid: true });
+    }
+
+    // 依 Q-Data-3 平分檢驗調整供給台數：合流夠用則不拆行；需要額外供給或拆專線時精確反映實需供給率
+    const splitSummary = fluidSplitNotes.find(n => n.fluidName === r.name);
+    if (splitSummary && targetRate > 0) {
+      const supplierRate = (rOut / rCycle) || 1.0;
+      if (splitSummary.splitResult.mode === 'split') {
+        for (const line of splitSummary.splitResult.lines) {
+          const sliceMachines = line.consumers.reduce((s, c) => s + c.count, 0);
+          const maxDemand = Math.max(...line.consumers.map(c => c.perMachineDemand));
+          const eqFlowPerDish = (sliceMachines * maxDemand) / targetRate;
+          const lineBaseRate = eqFlowPerDish > 0 ? supplierRate / eqFlowPerDish : baseRate;
+          processes.push({
+            dish: dishName,
+            processName: `${pname}(${line.label})`,
+            machine: r.machine,
+            baseRate: lineBaseRate,
+            power: mInfo?.power || 0,
+            goblins: mInfo?.goblins || 1,
+            order: order++,
+            outputItem: r.name,
+            outputIsFluid,
+            recipeVariant: r.variant ?? null,
+            explicitInputs,
+            splitTargetLabels: line.consumers.map(c => c.label),
+            splitNote: splitSummary.splitResult.note,
+          });
+        }
+        return;
+      }
+      const singleLine = splitSummary.splitResult.lines[0];
+      if (singleLine) {
+        const sliceMachines = singleLine.consumers.reduce((s, c) => s + c.count, 0);
+        const maxDemand = Math.max(...singleLine.consumers.map(c => c.perMachineDemand));
+        const eqFlowPerDish = (sliceMachines * maxDemand) / targetRate;
+        const eqBaseRate = eqFlowPerDish > 0 ? supplierRate / eqFlowPerDish : baseRate;
+        processes.push({
+          dish: dishName,
+          processName: pname,
+          machine: r.machine,
+          baseRate: Math.min(baseRate, eqBaseRate),
+          power: mInfo?.power || 0,
+          goblins: mInfo?.goblins || 1,
+          order: order++,
+          outputItem: r.name,
+          outputIsFluid,
+          recipeVariant: r.variant ?? null,
+          explicitInputs,
+        });
+        return;
+      }
+    }
 
     processes.push({
       dish: dishName,
@@ -165,38 +382,57 @@ export function generateProcessesFromRecipe(
       baseRate,
       power: mInfo?.power || 0,
       goblins: mInfo?.goblins || 1,
-      order: order++
+      order: order++,
+      outputItem: r.name,
+      outputIsFluid,
+      recipeVariant: r.variant ?? null,
+      explicitInputs,
     });
   });
 
-  // 4. 轉換基礎原物料採集為工序節點（直接讀取 machines.json 產率設定）
   rawMap.forEach((data, rkey) => {
     const totalReq = data.countPerDish;
     const mach = data.machine;
     const mInfo = machMap.get(mach);
-    let stdRate = mInfo?.outputRate && mInfo.outputRate > 0 ? mInfo.outputRate : 0.2;
-    let pname = '採收' + rkey;
-
-    if (mach === '採掘機') {
-      pname = '開採' + rkey;
-    } else if (mach === '物質操縱機') {
-      pname = '重構' + rkey;
-      const baseManip = mInfo?.outputRate && mInfo.outputRate > 0 ? mInfo.outputRate : 0.2;
-      stdRate = (rkey.includes('蟑螂') || rkey.includes('史萊姆') || rkey.includes('骸骨')) ? baseManip * 2 : baseManip;
-    }
-
+    const stdRate = mInfo?.outputRate && mInfo.outputRate > 0 ? mInfo.outputRate : 0.2;
+    const prefix = getProcessVerbPrefix(mach, rkey);
     const baseRate = totalReq > 0 ? stdRate / totalReq : stdRate;
+    const explicitInputs = mach === '物質操縱機'
+      ? [
+          { name: '重構底料', count: 1, isFluid: false },
+          ...(mInfo?.fluidType ? [{ name: mInfo.fluidType, count: mInfo.fluidRate || 1, isFluid: true }] : []),
+        ]
+      : [];
 
     processes.push({
       dish: dishName,
-      processName: pname,
+      processName: prefix + rkey,
       machine: mach,
       baseRate,
       power: mInfo?.power || 0,
       goblins: mInfo?.goblins || 1,
-      order: order++
+      order: order++,
+      outputItem: rkey,
+      outputIsFluid: false,
+      explicitInputs,
     });
   });
 
-  return processes;
+  return {
+    processes,
+    agingChains: Array.from(agingMap.values()),
+    fluidSplitNotes,
+  };
+}
+
+/** 相容既有單料理回傳介面 */
+export function generateProcessesFromRecipe(
+  dishName: string,
+  recipes: Recipe[],
+  intermediateRecipes: IntermediateRecipe[],
+  items: Item[],
+  machines: Machine[],
+  sourceOverrides?: Record<string, string>
+): CalculatorProcess[] {
+  return buildUnifiedRecipeTree(dishName, recipes, intermediateRecipes, items, machines, sourceOverrides).processes;
 }

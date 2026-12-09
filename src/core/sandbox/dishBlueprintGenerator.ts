@@ -171,7 +171,7 @@ export function buildDishBlueprint(
         for (let cIdx = 0; cIdx < chefCount; cIdx++) {
           const unitShare = isCustomPlan
             ? Math.min(1.0, Math.max(0.01, Number((dem.demand - cIdx).toFixed(4))))
-            : 1.0;
+            : (isPepto ? 1.0 : Math.min(1.0, dem.demand || 1.0));
           const baseId = isPepto
             ? `proc-pepto-chef-${dishIndex}`
             : (plannedDishes.length > 1 ? `proc-main-chef-${dishIndex}-${dIdx}` : `proc-main-chef-${dishIndex}`);
@@ -179,7 +179,7 @@ export function buildDishBlueprint(
 
           const craftsPerSec = isPepto
             ? (isCustomPlan ? 0.2 * unitShare : (12 / 60) / (dObj.outputCount || 1))
-            : 0.2;
+            : 0.2 * unitShare;
           const inputs: PortDefinition[] = [];
           (dObj.inputs || []).forEach(inp => {
             if (inp.name && inp.name !== '無' && inp.count > 0) {
@@ -204,7 +204,7 @@ export function buildDishBlueprint(
           }
 
           const subTitle = chefCount > 1 ? ` #${cIdx + 1}` : '';
-          const perChefRateMin = isCustomPlan
+          const perChefRateMin = isCustomPlan || unitShare < 0.999
             ? Number((unitShare * 12 * (dObj.outputCount || 1)).toFixed(2))
             : 12;
 
@@ -215,7 +215,7 @@ export function buildDishBlueprint(
             machineName: '自動廚師機',
             recipeName: dem.dishName,
             targetRatePerMin: perChefRateMin,
-            ...(isCustomPlan && !isPepto && unitShare < 0.999 ? { expectedEfficiency: Number(unitShare.toFixed(3)) } : {}),
+            ...(!isPepto && unitShare < 0.999 ? { expectedEfficiency: Number(unitShare.toFixed(3)) } : {}),
             x: 1200,
             y: 100 + (isCustomPlan ? chefVisualIdx : dIdx) * 300,
             baseCycleTime: dObj.cycleTime || 5,
@@ -249,7 +249,11 @@ export function buildDishBlueprint(
 
     const instancesCount = Math.max(1, p.parallelRounded || 1);
     const instanceList: SandboxNodeData[] = [];
-    const interDef = intermediateRecipes.find(r => r.name === p.processName || r.name === outputInfo.name);
+    const interDef = (p.recipeVariant
+      ? intermediateRecipes.find(r => r.name === outputInfo.name && r.variant === p.recipeVariant)
+      : undefined)
+      || intermediateRecipes.find(r => r.name === outputInfo.name && r.machine === p.machine)
+      || intermediateRecipes.find(r => r.name === p.processName || r.name === outputInfo.name);
     const machCycleTime = interDef?.cycleTime || 5;
 
     const isExclusivelyPepto = Boolean(remedyDishName && p.dishDemands.length === 1 && p.dishDemands[0].dishName === remedyDishName && !(isCustomPlan && plannedDishes.some(pd => pd.dishName === remedyDishName)));
@@ -483,7 +487,10 @@ export function buildDishBlueprint(
         } else {
           toNodes = procNodesMap.get(targetProcessName);
           if (!toNodes || toNodes.length === 0) {
-            if (dt.processName === group.dishName || dt.processName === dish.name || Boolean(remedyDishName && dt.processName === remedyDishName)) {
+            const variantMatch = Array.from(procNodesMap.entries()).find(([k]) => k.startsWith(`${targetProcessName}（`));
+            if (variantMatch) {
+              toNodes = variantMatch[1];
+            } else if (dt.processName === group.dishName || dt.processName === dish.name || Boolean(remedyDishName && dt.processName === remedyDishName)) {
               const chefNodes = procNodesMap.get('終端組裝') || [];
               if (group.dishName) {
                 toNodes = chefNodes.filter(cn => cn.recipeName === group.dishName);
@@ -602,7 +609,7 @@ export function buildDishBlueprint(
       const supplierNodes = (p.machine === '注入機' && fromNodes[0] && (transPumpListMap.get(fromNodes[0].id)?.length || 0) > 1)
         ? transPumpListMap.get(fromNodes[0].id)!
         : fromNodes;
-      const partitionedFluid = partitionTargetsToSuppliers(supplierNodes, fluidTargets, 1.0);
+      const partitionedFluid = partitionTargetsToSuppliers(supplierNodes, fluidTargets, 1.0, false, true);
       supplierNodes.forEach((rawFn, fIdx) => {
         const fn = (rawFn.machineName === '注入機' && transPumpMap.get(rawFn.id))
           ? transPumpMap.get(rawFn.id)!

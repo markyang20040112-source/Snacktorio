@@ -44,7 +44,6 @@ const items: any[] = load('items');
 const machines: any[] = load('machines');
 const inter: any[] = load('intermediateRecipes');
 const recipes: any[] = load('recipes');
-const calc: any = load('calculatorDb');
 const icons: Record<string, string> = load('itemIcons');
 
 const itemNames = new Set(items.map(i => i.name));
@@ -58,7 +57,6 @@ const { issues, similarPairs, allNames } = runDataLint({
   machines,
   intermediate: inter,
   recipes,
-  calculatorDb: calc,
   itemIcons: icons,
   placeholders: baseline.placeholders,
   iconAliases: baseline.iconAliases || [],

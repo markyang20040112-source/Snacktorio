@@ -25,9 +25,8 @@
   |---|---|---|
   | `machines.json` | 機器設備 | 20 |
   | `items.json` | 食材與生化屬性（含 `糊糊`） | 165 |
-  | `intermediateRecipes.json` | 中間配方 | 66 |
+  | `intermediateRecipes.json` | 中間配方 | 68 |
   | `recipes.json` | 終端料理食譜 | 42 |
-  | `calculatorDb.json` | 工序 412 / 流體需量 251（Phase 6B 過渡對照） | — |
   | `itemIcons.json` | 圖標對照（不含終端菜餚） | 151 |
   | `sandboxBlueprints.json` | 沙盒自訂 / 修改專案（官方料理藍圖改為執行期自動生成，不存檔） | 0 |
 
@@ -40,7 +39,7 @@
 
 | 路徑 | 職責 |
 |---|---|
-| `src/core/solver/` | 核心解算引擎：配方樹展開 (`recipeTree.ts`)、工序識別 (`processIdentity.ts`)、產率與過剩 (`capacity.ts`)、拓撲 (`topology.ts`)、流體 (`fluidBom.ts`)、生化規則表 (`biochemicalRules.ts`)、副產物折抵 (`byproductMatching.ts`)、基建閉環 (`plantInfrastructure.ts`) |
+| `src/core/solver/` | 核心解算引擎：統一配方樹 (`recipeTree.ts`)、流體平分拆線 (`fluidSplit.ts`)、工序識別 (`processIdentity.ts`)、產率與過剩 (`capacity.ts`)、拓撲 (`topology.ts`)、流體 (`fluidBom.ts`)、生化規則表 (`biochemicalRules.ts`)、副產物折抵 (`byproductMatching.ts`)、基建閉環 (`plantInfrastructure.ts`) |
 | `src/core/sandbox/` | 沙盒純領域引擎：物理模擬 (`sandboxPhysics.ts`、`sandboxDevicePhysics.ts`)、走線 (`sandboxRouting.ts`)、節點工廠 (`sandboxNodeUtils.ts`)、動態藍圖 (`dishBlueprintGenerator.ts` 等) 與數位雙生閉環審計 (`digitalTwinAudit.ts`) |
 | `src/core/catalog.ts` | 物品分類、流體判定、原料來源機台、中和配餐 (`findRemedyRecipe`)、機台規格 (`machineSpec`) 與祖源防死鎖 |
 | `src/core/dataLint.ts` & `src/core/math.ts` & `src/core/dataHash.ts` | 純資料完整性與錯字檢查、分數與 GCD 數學工具、資料集雜湊與版本衝突比對 |
@@ -69,7 +68,7 @@
 8. **底料供給策略**：專屬直供 / 智慧循環（祖源防護 + Round-Robin 個連一個配對）。
 9. **圖示**：終端菜餚不建立圖示，一律以自動廚師機圖示或精簡徽章呈現。
 10. **沙盒物理**：欠壓週期稀釋（週期等比拉長，不重複懲罰）、汙泥連線即超頻（供泥不足等比降載 sludgeSat = sludgeRate / 0.20）、注入機→抽取泵機原位規則、虛空汙泥空載凝結免底料、停機設備零產出強約束、四階段 DAG 拓撲結算。
-11. **資料權威性**：`calculatorDb.json` 為工序/流體需量權威來源，配方樹生成器僅作後備（實測移除後 42 道中 35 道結果改變，不可刪）。
+11. **資料權威性（單一事實來源）**：全系統計算機、並聯規劃與沙盒一律由 4 份核心 JSON（`recipes.json`、`intermediateRecipes.json`、`items.json`、`machines.json`）透過 `buildUnifiedRecipeTree` 即時推導（`calculatorDb.json` 已於 Phase 6B 正式退役移除）。
 12. **浮點精度**：1/3、1/6、1/11、2/11 等循環小數以精準浮點 + GCD 處理。
 13. **物品分類一律資料驅動（`src/core/catalog.ts`，嚴禁 AI 推測或寫死名單）**：流體 = 水/油/虛空 + 被任何食譜引用為 `fluidType` 者；原料機台 = `items.json` 的 `source`；可發酵 = `isPerishable` 且有 `spoilProduct`；中和配餐 = `findRemedyRecipe`。分類有誤時請修正資料，而非改程式。
 14. **官方料理藍圖執行期生成**：不存檔於 `sandboxBlueprints.json`（該檔只存自訂/修改專案）；資料庫變動時自動重建；GitHub 同步只推送與自動生成版本不同的藍圖。
@@ -101,13 +100,14 @@
 - [x] ★ E 組：沙盒動態產線規劃生成器 (buildPlantBlueprint + SandboxPlannerTab)、非整數倍廚師機稼動率物理對齊、專案庫純自建重構 (移除 42 道預設專案)、即時物理監控面板收合
 - [x] 【冰塊 → 糊糊】補登錄 `糊糊` 至 `items.json`、`itemIcons.json` 與 `public/icons/糊糊.png`（全庫品質檢查歸零警告）
 - [x] Phase 6A：核心 JSON 空值統一 `null`、`items.attributes` 轉陣列、`machines.json` 結構化產率開放網頁修改、多來源指定與即時切換 UI
-- [ ] Phase 6B：新單一配方樹引擎（熟成鏈 + 流體平分拆線）vs `calculatorDb.json` 全 42 道核對後退役舊帳本
+- [x] Phase 6B：統一配方樹引擎（熟成鏈 + 流體平分拆線）全線接管，徹底退役 `calculatorDb.json` 並消除 `src/core/solver/` 全數 76 處硬編碼名稱（42/42 數位雙生通過）
 
 ---
 
 ## 7. 近期決策摘要 (Recent Decisions)
 > 完整原文見 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)。新紀錄請先追加詳細內容至 CHANGELOG 頂端，再於此更新摘要（保留最近約 10 筆）。
 
+* **2026-12-09｜專案整改 Phase 6B：統一單一配方樹引擎全線接管、退役 `calculatorDb.json` 與消除 76 處硬編碼名稱（42/42 數位雙生全過）**：經玩家核准修正 `蒜泥蛋醬` (`攪拌機`)、新增 `生義大利麵` 與 `麵糊` 雙版本並補齊克洛維娜 5 道 `sourceOverrides`；實作 `recipeTree.ts` (`buildUnifiedRecipeTree`)、`fluidSplit.ts` (`Q-Data-3` 流體平分拆專線 DP) 與顯式工序元數據（`outputItem` / `outputIsFluid` / `recipeVariant` / `explicitInputs`），移除 `processIdentity.ts` / `fluidBom.ts` / `recipeTree.ts` 共 76 處硬編碼名稱（`baseline.json` `hardcodedNames` 由 123 降至 47）；刪除 `src/data/calculatorDb.json` 與全系統 `calculatorDb` 殘留；32/32 單元測試、42/42 數位雙生、`npm run check`（0 警告）與 `npm run build` 全過。詳細決策見 `docs/CHANGELOG.md`。
 * **2026-12-09｜專案整改 Phase 6A：`糊糊` 補登錄、核心 JSON 空值與屬性陣列統一、機台效率結構化開放網頁編輯、`Q-Data-1/2/3` 對齊與雙層來源切換**：補齊 `糊糊` 與像素圖示（全庫 **0 警告**）；清除 155 筆 `{name:"無",count:0}` 哨兵列、空值統一 `null`、`items.attributes` 轉 `string[]`（新增 `dataNormalize.ts` 相容舊暫存）；`machines.json` 補結構化產率與發電數值並接入計算機／沙盒與 `MachineManager`；`intermediateRecipes` 標記 `variant`、`recipes` 加入選填 `sourceOverrides`（`SourceOverridesEditor.tsx` ＋ `ParallelPlanner.tsx` 即時切換）；29/29 測試、1,386 指紋 0 變更、`npm run check` 與 `npm run build` 全過。詳細決策見 `docs/CHANGELOG.md`。
 * **2026-12-09｜專案整改 Phase 5：沙盒流暢度與 Undo/Redo、`Toast`/錯誤邊界/`React.lazy` 拆分、`UI-OPT-1` 安全改名與 `UI-OPT-3` 並聯明細**：抽離 `sandboxGeometry.ts`、拖曳增量走線快取、`React.memo` ＋ 穩定 callback、移除節點 `transition-all`、新增 `useSandboxHistory`（`Ctrl+Z`/`Ctrl+Shift+Z`/`Delete`/`Esc`）；新增 `FeedbackProvider` 取代全站 26 處原生 `alert`/`confirm`，補齊 `<ErrorBoundary>` 與 `React.lazy` 分頁拆包；實作 `referenceGuard.ts` 一鍵安全改名與刪除引用提示（`UI-OPT-1`）及 `DishBreakdownPanel.tsx`（`UI-OPT-3`）與並聯狀態 `sessionStorage` 保留；1,386 指紋 0 變更、`npm run check` 與 `npm run build` 全過。詳細決策見 `docs/CHANGELOG.md`。
 * **2026-12-09｜專案整改 Phase 4：連分數最簡比、`ceilEps` 容差、菱形依賴記憶化與 16 筆截斷小數還原（42/42 數位雙生全過）**：`math.ts` 改用連分數有理逼近（`1667:2000 ➔ 5:6`、`0.091 ➔ 1/11`、`0.133 ➔ 2/15`、`0.067 ➔ 1/15`）並實作 `ceilEps`/`gtEps`；`capacity.ts` 改用 `memo` + 獨立環檢測並移除錯寫後備產率；`calculatorDb.json` 依玩家確認還原 16 筆截斷分數（【殺戮芝士麵】24/48 份與【咒語餃子】60 份台數正確），`dataLint.ts` 啟用 ≥6 位小數守門；`npm test` 24/24、42/42 數位雙生與 `npm run check` 全過。詳細決策見 `docs/CHANGELOG.md`。

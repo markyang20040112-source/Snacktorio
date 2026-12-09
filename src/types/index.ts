@@ -69,13 +69,12 @@ export interface CalculatorProcess {
   power: number;
   goblins: number;
   order?: number;
-}
-
-export interface CalculatorMaterial {
-  dish: string;
-  material: string;
-  amount: number | string;
-  type: string;
+  outputItem?: string;
+  outputIsFluid?: boolean;
+  recipeVariant?: string | null;
+  explicitInputs?: { name: string; count: number; isFluid: boolean }[];
+  splitTargetLabels?: string[];
+  splitNote?: string;
 }
 
 export interface DownstreamTarget {
@@ -109,6 +108,11 @@ export interface ProcessNode {
   feederNote?: string;
   dishTag?: string;
   tier?: number;
+  outputItem?: string;
+  outputIsFluid?: boolean;
+  recipeVariant?: string | null;
+  explicitInputs?: { name: string; count: number; isFluid: boolean }[];
+  splitTargetLabels?: string[];
 }
 
 export interface ProcessDemandItem {
@@ -147,6 +151,11 @@ export interface ConsolidatedProcessRecord {
     consumerMachine?: string;
   };
   tier?: number;
+  outputItem?: string;
+  outputIsFluid?: boolean;
+  recipeVariant?: string | null;
+  explicitInputs?: { name: string; count: number; isFluid: boolean }[];
+  splitNote?: string;
 }
 
 export interface FluidTierInfo {

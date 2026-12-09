@@ -2,6 +2,7 @@ import { ProcessNode, Item, Recipe, IntermediateRecipe } from '../../types';
 import { dataService } from '../../services/dataService';
 import { isNoneOrEnvFluid, hasScorchingAttr, findRemedyRecipe, getItemAttributes, hasItemAttribute } from '../catalog';
 import { isTerrainOrPlant, resolveItem } from './processIdentity';
+import type { AgingChainInfo } from './recipeTree';
 
 export interface BiochemicalWarning {
   item: string;
@@ -48,7 +49,8 @@ export function buildBiochemicalWarnings(
   processNodes: ProcessNode[],
   items: Item[],
   recipes: Recipe[],
-  intermediateRecipes: IntermediateRecipe[]
+  intermediateRecipes: IntermediateRecipe[],
+  agingChains: readonly AgingChainInfo[] = []
 ): BiochemicalWarning[] {
   const biochemicalWarnings: BiochemicalWarning[] = [];
   const itemMap = new Map<string, Item>(items.map(it => [it.name, it]));
@@ -69,17 +71,32 @@ export function buildBiochemicalWarnings(
     }
   }
 
-  // 2. Candidate names from process nodes & intermediate inputs
+  // 2. Candidate names from process nodes & explicit/intermediate inputs
   processNodes.forEach(p => {
     if (p.processName && p.processName !== '終端組裝') {
-      candidateNames.add(p.processName);
-      const inter = interMap.get(p.processName);
-      if (inter && inter.inputs) {
-        inter.inputs.forEach(inp => {
+      if (p.outputItem) candidateNames.add(p.outputItem);
+      else candidateNames.add(p.processName);
+      if (p.explicitInputs) {
+        p.explicitInputs.forEach(inp => {
           if (inp.name && inp.name !== '無') candidateNames.add(inp.name);
         });
+      } else {
+        const inter = interMap.get(p.processName);
+        if (inter && inter.inputs) {
+          inter.inputs.forEach(inp => {
+            if (inp.name && inp.name !== '無') candidateNames.add(inp.name);
+          });
+        }
       }
     }
+  });
+  agingChains.forEach(chain => {
+    candidateNames.add(chain.rawSourceItem);
+    candidateNames.add(chain.targetItem);
+    chain.steps.forEach(s => {
+      candidateNames.add(s.from);
+      candidateNames.add(s.to);
+    });
   });
 
   // Resolve items
@@ -124,6 +141,19 @@ export function buildBiochemicalWarnings(
     (orderMap.get(a.type) ?? 99) - (orderMap.get(b.type) ?? 99) ||
     a.item.localeCompare(b.item, 'zh-Hant')
   );
+
+  // Q-Data-2c 做法 A：於生化／發酵警示區呈現自然放置熟成所需的傳送帶格數緩衝提示
+  for (const chain of agingChains) {
+    if (chain.totalSeconds <= 0) continue;
+    const key = `aging-${chain.rawSourceItem}-${chain.targetItem}`;
+    if (seenWarnings.has(key)) continue;
+    seenWarnings.add(key);
+    biochemicalWarnings.push({
+      item: chain.targetItem,
+      type: '發酵熟成緩衝',
+      detail: `由【${chain.rawSourceItem}】在傳送帶上自然放置熟成 ${chain.totalSeconds} 秒（需預留至少 ${chain.totalSeconds} 格傳送帶緩衝；機內暫存不跳計時）。`,
+    });
+  }
 
   return biochemicalWarnings;
 }

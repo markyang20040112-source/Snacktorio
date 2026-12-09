@@ -2,9 +2,7 @@ import type {
   Item,
   Machine,
   IntermediateRecipe,
-  Recipe,
-  CalculatorProcess,
-  CalculatorMaterial
+  Recipe
 } from '../types';
 import { getMultiSourceMap } from './sourceOptions';
 
@@ -13,10 +11,6 @@ export interface DataLintInput {
   machines: Machine[];
   intermediate: IntermediateRecipe[];
   recipes: Recipe[];
-  calculatorDb?: {
-    processes?: CalculatorProcess[];
-    materials?: CalculatorMaterial[];
-  };
   itemIcons?: Record<string, string>;
   placeholders?: readonly string[];
   iconAliases?: readonly string[];
@@ -53,7 +47,6 @@ export function runDataLint(input: DataLintInput): DataLintResult {
     machines,
     intermediate,
     recipes,
-    calculatorDb,
     itemIcons = {},
     placeholders = [],
     iconAliases = [],
@@ -124,14 +117,6 @@ export function runDataLint(input: DataLintInput): DataLintResult {
     ref(i.spoilProduct, `食材「${i.name}」的腐壞產物`);
   }
 
-  for (const p of calculatorDb?.processes || []) {
-    ref(p.dish, `計算機參數庫 processes 的料理`);
-    ref(p.machine, `計算機參數庫 processes「${p.dish}/${p.processName}」的機台`, machineNames);
-    if (isTruncatedDecimal(p.baseRate)) {
-      issues.push(`計算機參數庫 processes「${p.dish}/${p.processName}」的 baseRate (${p.baseRate}) 為 6 位以上截斷小數，請改為分數字串`);
-    }
-  }
-
   for (const r of intermediate) {
     for (const field of ['cycleTime', 'outputCount', 'fluidRate'] as const) {
       if (isTruncatedDecimal(r[field])) {
@@ -146,11 +131,6 @@ export function runDataLint(input: DataLintInput): DataLintResult {
         issues.push(`食譜「${r.name}」的 ${field} (${r[field]}) 為 6 位以上截斷小數，請改為精確數值`);
       }
     }
-  }
-
-  for (const m of calculatorDb?.materials || []) {
-    ref(m.dish, `計算機參數庫 materials 的料理`);
-    ref(m.material, `計算機參數庫 materials「${m.dish}」的材料`);
   }
 
   const iconPool = new Set([...itemNames, ...interNames, ...machineNames, ...placeholderSet, ...iconAliases]);

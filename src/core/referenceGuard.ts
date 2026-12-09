@@ -1,6 +1,4 @@
 import type {
-  CalculatorMaterial,
-  CalculatorProcess,
   IntermediateRecipe,
   Item,
   Machine,
@@ -20,11 +18,6 @@ export interface ReferenceDataset {
   items: Item[];
   intermediate: IntermediateRecipe[];
   recipes: Recipe[];
-}
-
-export interface FullRenameDataset extends ReferenceDataset {
-  calcProcesses: CalculatorProcess[];
-  calcMaterials: CalculatorMaterial[];
 }
 
 /**
@@ -98,14 +91,12 @@ export function renameEntityCascade(
   kind: 'item' | 'machine' | 'intermediate',
   oldName: string,
   newName: string,
-  dataset: FullRenameDataset
+  dataset: ReferenceDataset
 ): {
   machines: Machine[];
   items: Item[];
   intermediate: IntermediateRecipe[];
   recipes: Recipe[];
-  calcProcesses: CalculatorProcess[];
-  calcMaterials: CalculatorMaterial[];
   updatedRefsCount: number;
 } {
   const from = oldName.trim();
@@ -139,20 +130,11 @@ export function renameEntityCascade(
       }
       return r;
     });
-    const calcProcesses = dataset.calcProcesses.map(cp => {
-      if (cp.machine === from) {
-        updatedRefsCount++;
-        return { ...cp, machine: to };
-      }
-      return cp;
-    });
     return {
       machines,
       items,
       intermediate,
       recipes,
-      calcProcesses,
-      calcMaterials: dataset.calcMaterials,
       updatedRefsCount,
     };
   }
@@ -243,21 +225,11 @@ export function renameEntityCascade(
     };
   });
 
-  const calcMaterials = dataset.calcMaterials.map(cm => {
-    if (cm.material === from) {
-      updatedRefsCount++;
-      return { ...cm, material: to };
-    }
-    return cm;
-  });
-
   return {
     machines: dataset.machines,
     items,
     intermediate,
     recipes,
-    calcProcesses: dataset.calcProcesses,
-    calcMaterials,
     updatedRefsCount,
   };
 }

@@ -17,7 +17,8 @@ export function partitionTargetsToSuppliers<T extends { flowRate: number; isBypr
   fromNodes: { outputs: PortDefinition[] }[],
   targets: T[],
   defaultCap: number,
-  allowSplit: boolean = false
+  allowSplit: boolean = false,
+  evenLoadBalance: boolean = false
 ): T[][] {
   const n = fromNodes.length;
   if (n <= 1) return [targets];
@@ -47,12 +48,24 @@ export function partitionTargetsToSuppliers<T extends { flowRate: number; isBypr
     let bestBinIdx = -1;
     let minResidual = Infinity;
 
+    let bestCount = Infinity;
+    let bestBinLoad = Infinity;
+
     for (let i = 0; i < n; i++) {
       if (bins[i].load + t.flowRate <= bins[i].capacity + 0.005) {
-        const residual = bins[i].capacity - (bins[i].load + t.flowRate);
-        if (residual < minResidual) {
-          minResidual = residual;
-          bestBinIdx = i;
+        if (evenLoadBalance) {
+          const cnt = bins[i].items.length;
+          if (cnt < bestCount || (cnt === bestCount && bins[i].load < bestBinLoad)) {
+            bestCount = cnt;
+            bestBinLoad = bins[i].load;
+            bestBinIdx = i;
+          }
+        } else {
+          const residual = bins[i].capacity - (bins[i].load + t.flowRate);
+          if (residual < minResidual) {
+            minResidual = residual;
+            bestBinIdx = i;
+          }
         }
       }
     }

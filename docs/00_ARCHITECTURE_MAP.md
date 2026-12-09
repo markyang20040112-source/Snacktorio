@@ -41,11 +41,12 @@ flowchart TB
 | `src/core/dataHash.ts` | 純 TS 資料集 64-bit 雜湊與表單差異比對（供偵測本機草稿與雲端新版衝突） |
 | `src/core/referenceGuard.ts` | 純 TS 全庫引用檢查 (`findEntityReferences`) 與一鍵級聯安全改名 (`renameEntityCascade`) |
 | `src/core/solver/index.ts` | 單料理平衡解算入口 (`calculateSingleDish`) 與 `assembleResult` |
-| `src/core/solver/processIdentity.ts` | 工序產出／輸入物品反推與生熟配對 (`matchMaterial`) |
-| `src/core/solver/recipeTree.ts` | BFS 配方樹展開引擎 (`generateProcessesFromRecipe`) |
+| `src/core/solver/processIdentity.ts` | 工序名稱顯式元數據／備援反推 (`matchMaterial`)，完全資料驅動無硬編碼 |
+| `src/core/solver/recipeTree.ts` | 統一單一配方樹引擎 (`buildUnifiedRecipeTree`)，含 `Q-Data-2` 熟成鏈追蹤與 `explicitInputs` |
+| `src/core/solver/fluidSplit.ts` | `Q-Data-3` 連續流體平分與專線拆分演算法 (`planFluidDistribution`) |
 | `src/core/solver/capacity.ts` | 單台產率與過剩產能計算 (`getProcessItemOutputRate`、`getProcessRealSurplusRate`) |
 | `src/core/solver/topology.ts` | 上下游拓撲層級排序 (`sortProcessesDownstreamToUpstream`) 與輸送帶分流拓撲 (`wireDownstreamTopology`) |
-| `src/core/solver/fluidBom.ts` | 單料理水／油／虛空／醬汁／原位轉化流體需量結算 (`computeDishFluidDemands`) |
+| `src/core/solver/fluidBom.ts` | 單料理水／油／虛空／醬汁／原位轉化流體需量結算 (`computeDishFluidDemands`)，完全資料驅動 |
 | `src/core/solver/biochemicalRules.ts` | 五大生化隔離規則表與熾熱菜餚判定 (`buildBiochemicalWarnings`、`isScorchingDish`) |
 | `src/core/solver/byproductMatching.ts` | 泛用底料副產物二分圖槽位折抵匹配 (`matchByproductFeeders`、`matchParallelByproductFeeders`) |
 | `src/core/solver/plantInfrastructure.ts` | 單一基建結算引擎：雙階泵機階梯、虛空閉環、發電熔爐 2:1 / 2:1:1 閉環 (`settlePlantInfrastructure`) |

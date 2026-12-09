@@ -83,17 +83,6 @@ function localSavePlugin() {
                   return;
                 }
               }
-              if (
-                data.calculatorDb !== undefined &&
-                (!data.calculatorDb ||
-                  typeof data.calculatorDb !== 'object' ||
-                  !Array.isArray(data.calculatorDb.processes) ||
-                  !Array.isArray(data.calculatorDb.materials))
-              ) {
-                res.statusCode = 400;
-                res.end(JSON.stringify({ success: false, error: 'Invalid calculatorDb: expected processes and materials arrays' }));
-                return;
-              }
 
               const dataDir = path.resolve(__dirname, 'src/data');
               if (data.machines) {
@@ -107,9 +96,6 @@ function localSavePlugin() {
               }
               if (data.recipes) {
                 atomicWriteJson(path.join(dataDir, 'recipes.json'), data.recipes);
-              }
-              if (data.calculatorDb) {
-                atomicWriteJson(path.join(dataDir, 'calculatorDb.json'), data.calculatorDb);
               }
               res.end(JSON.stringify({ success: true, message: 'Local files updated successfully!' }));
             } catch (err: any) {

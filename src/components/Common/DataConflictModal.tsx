@@ -49,7 +49,7 @@ export const DataConflictModal: React.FC<DataConflictModalProps> = ({
 
           <div className="space-y-2.5">
             <div className="text-xs font-bold text-slate-300">各資料表差異摘要：</div>
-            {nonEmptyDiffs.length === 0 && !conflict.calculatorDbChanged ? (
+            {nonEmptyDiffs.length === 0 ? (
               <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-slate-400">
                 資料列順序或欄位格式有些微變動，名稱清單無差異。
               </div>
@@ -82,12 +82,6 @@ export const DataConflictModal: React.FC<DataConflictModalProps> = ({
                   )}
                 </div>
               ))
-            )}
-
-            {conflict.calculatorDbChanged && (
-              <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-cyan-300 font-medium">
-                ℹ️ 計算機參數對照表（calculatorDb）內容亦有版本差異。
-              </div>
             )}
           </div>
         </div>

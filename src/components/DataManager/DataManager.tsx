@@ -4,7 +4,7 @@ import { MachineManager } from './MachineManager';
 import { ItemManager } from './ItemManager';
 import { IntermediateManager } from './IntermediateManager';
 import { RecipeManager } from './RecipeManager';
-import { Download, Upload, RotateCcw, CheckCircle, AlertTriangle, Info, X } from 'lucide-react';
+import { Download, Upload, RotateCcw, CheckCircle, AlertTriangle, X } from 'lucide-react';
 import { dataService, SaveResult } from '../../services/dataService';
 import { findEntityReferences, EntityKind } from '../../core/referenceGuard';
 import { useFeedback } from '../Common/FeedbackProvider';
@@ -26,7 +26,6 @@ export const DataManager: React.FC<DataManagerProps> = ({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lintWarnings, setLintWarnings] = useState<string[]>([]);
-  const [calcDbLinkedDish, setCalcDbLinkedDish] = useState<string | null>(null);
   const { toast, confirm } = useFeedback();
 
   const showStatus = (msg: string) => {
@@ -57,39 +56,12 @@ export const DataManager: React.FC<DataManagerProps> = ({
 
   const handleSaveIntermediate = async (newIntermediate: IntermediateRecipe[]) => {
     const res = await dataService.saveIntermediateRecipes(newIntermediate);
-    const calcCount = dataService.getCalculatorDbDishCount();
-    const ok = handleSaveOutcome(
-      res,
-      calcCount > 0
-        ? `✅ 中間配方已儲存！（目前有 ${calcCount} 道料理仍沿用舊參數庫，如需即時改依新配方樹計算可於終端料理頁切換）`
-        : '✅ 中間配方資料已儲存！'
-    );
-    if (ok) {
-      setCalcDbLinkedDish(null);
-    }
+    handleSaveOutcome(res, '✅ 中間配方資料已儲存！');
   };
 
   const handleSaveRecipes = async (newRecipes: Recipe[]) => {
-    const changedDishes = newRecipes
-      .filter(nr => {
-        const old = recipes.find(r => r.name === nr.name);
-        return !old || JSON.stringify(old) !== JSON.stringify(nr);
-      })
-      .map(r => r.name);
-
     const res = await dataService.saveRecipes(newRecipes);
-    const ok = handleSaveOutcome(res, '✅ 終端食譜資料已儲存！');
-    if (ok) {
-      const overridden = changedDishes.find(name => dataService.isDishOverriddenByCalculatorDb(name));
-      setCalcDbLinkedDish(overridden || null);
-    }
-  };
-
-  const handleSwitchDishToLiveTree = async (dishName: string) => {
-    const res = await dataService.clearDishFromCalculatorDb(dishName);
-    if (handleSaveOutcome(res, `🔄 已將「${dishName}」切換為即時食譜樹推導！`)) {
-      setCalcDbLinkedDish(null);
-    }
+    handleSaveOutcome(res, '✅ 終端食譜資料已儲存！');
   };
 
   const handleExportJson = () => {
@@ -172,7 +144,6 @@ export const DataManager: React.FC<DataManagerProps> = ({
       const res = dataService.resetToDefault();
       if (res.ok) {
         setLintWarnings([]);
-        setCalcDbLinkedDish(null);
         showStatus('🔄 已重置為預設資料！');
       } else if (res.error) {
         setErrorMessage(res.error);
@@ -289,38 +260,6 @@ export const DataManager: React.FC<DataManagerProps> = ({
           <button onClick={() => setLintWarnings([])} className="text-amber-300 hover:text-white shrink-0">
             <X className="w-4 h-4" />
           </button>
-        </div>
-      )}
-
-      {calcDbLinkedDish && (
-        <div className="bg-cyan-950/40 border border-cyan-500/40 text-cyan-100 px-4 py-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div className="flex items-start space-x-2">
-            <Info className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-            <div>
-              <div className="font-bold text-cyan-200">
-                【{calcDbLinkedDish}】目前在過渡期計算機參數庫（calculatorDb）仍有既有對照資料
-              </div>
-              <div className="text-cyan-300/80 mt-0.5">
-                產線計算機目前優先讀取該參數庫；若希望立刻改由您剛修改的食譜樹即時推導，可一鍵切換為即時推導模式。
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center space-x-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => handleSwitchDishToLiveTree(calcDbLinkedDish)}
-              className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/50 font-bold transition-colors"
-            >
-              切換為即時食譜樹推導
-            </button>
-            <button
-              type="button"
-              onClick={() => setCalcDbLinkedDish(null)}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition-colors"
-            >
-              暫時維持原參數庫
-            </button>
-          </div>
         </div>
       )}
 

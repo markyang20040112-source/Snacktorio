@@ -103,7 +103,6 @@ export async function syncDataToGitHub(
     { path: 'src/data/items.json', content: JSON.stringify(dataService.getItems(), null, 2) },
     { path: 'src/data/intermediateRecipes.json', content: JSON.stringify(dataService.getIntermediateRecipes(), null, 2) },
     { path: 'src/data/recipes.json', content: JSON.stringify(dataService.getRecipes(), null, 2) },
-    { path: 'src/data/calculatorDb.json', content: JSON.stringify(dataService.getCalculatorDb(), null, 2) },
     ...(blueprintsContent !== null ? [{ path: 'src/data/sandboxBlueprints.json', content: blueprintsContent }] : []),
   ];
   const trackedPaths = new Set(filesToCommit.map(f => f.path));

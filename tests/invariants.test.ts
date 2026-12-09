@@ -36,6 +36,7 @@ import { sanitizeSandboxConnections } from '../src/services/sandboxStorage';
 import { makeNode } from '../src/core/sandbox/sandboxNodeUtils';
 import { estimateNodeBounds, getNodePortCoordinates, SANDBOX_NODE_WIDTH } from '../src/core/sandbox/sandboxGeometry';
 import { findEntityReferences, renameEntityCascade } from '../src/core/referenceGuard';
+import { runFullPlantAudit } from '../src/core/sandbox/digitalTwinAudit';
 import {
   normalizeItems,
   normalizeMachines,
@@ -43,6 +44,8 @@ import {
   normalizeRecipes,
 } from '../src/core/dataNormalize';
 import { getMultiSourceMap, getDishMultiSources, resolveIntermediateRecipe } from '../src/core/sourceOptions';
+import { planFluidDistribution } from '../src/core/solver/fluidSplit';
+import { buildUnifiedRecipeTree } from '../src/core/solver/recipeTree';
 import type { Item, Machine, IntermediateRecipe, Recipe } from '../src/types';
 
 const dataDir = join(import.meta.dirname, '..', 'src', 'data');
@@ -274,7 +277,7 @@ describe('core/solver & parallelPlanner purity', () => {
 
 describe('core/dataHash', () => {
   it('computes deterministic dataset hashes and detects changes', () => {
-    const base = { machines: [{ name: 'A' }], items: [], intermediateRecipes: [], recipes: [], calculatorDb: { processes: [], materials: [] } };
+    const base = { machines: [{ name: 'A' }], items: [], intermediateRecipes: [], recipes: [] };
     const h1 = computeDatasetHash(base);
     const h2 = computeDatasetHash({ ...base, machines: [{ name: 'A' }] });
     const h3 = computeDatasetHash({ ...base, machines: [{ name: 'B' }] });
@@ -393,16 +396,12 @@ describe('Phase 4 accuracy, diamond DAG surplus & dataLint', () => {
       machines: [
         { category: '加工', name: '機A', goblins: 1, power: 1, fluidType: null, fluidRate: 0, baseRate: '0.2', notes: null },
       ],
-      intermediate: [],
+      intermediate: [
+        { name: '甲', machine: '機A', fluidType: null, fluidRate: 0, inputs: [{ name: '甲', count: 1 }], cycleTime: 3.123456, outputCount: 1 },
+      ],
       recipes: [
         { island: 't', name: '菜A', machine: '機A', fluidType: null, fluidRate: 0, inputs: [{ name: '甲', count: 1 }], cycleTime: 5, outputCount: 1, notes: null },
       ],
-      calculatorDb: {
-        processes: [
-          { dish: '菜A', processName: '採收甲', machine: '機A', baseRate: 0.1333333333, power: 1, goblins: 1 }
-        ],
-        materials: [],
-      },
     });
     assert.ok(res.issues.some(msg => msg.includes('截斷小數')));
   });
@@ -421,12 +420,13 @@ describe('Phase 4 accuracy, diamond DAG surplus & dataLint', () => {
     assert.ok(Math.abs(surplus - 0.2) < 1e-9, `expected 0.2 surplus, got ${surplus}`);
   });
 
-  it('computes exact integer machine counts for Kill Cheesy Pasta and Spell Dumpling', () => {
+  it('computes exact integer machine counts for Kill Cheesy Pasta and Spell Dumpling under Q-Data-3 unified solver', () => {
     const pasta24 = calculateSingleDish('殺戮芝士麵', 24 / 60, 'overclock', 'recycle');
     const pasta48 = calculateSingleDish('殺戮芝士麵', 48 / 60, 'overclock', 'recycle');
     const dumpling60 = calculateSingleDish('咒語餃子', 60 / 60, 'overclock', 'recycle');
-    assert.equal(pasta24?.processes.find(p => p.processName === '攪拌蟑螂奶')?.countRounded, 3);
-    assert.equal(pasta48?.processes.find(p => p.processName === '攪拌蟑螂奶')?.countRounded, 6);
+    // 殺戮芝士麵 @24/分 合流需 2 台；@48/分 拆專線省至 2+1=3 台；咒語餃子 @60/分 需 3 台
+    assert.equal(pasta24?.processes.filter(p => p.processName.includes('攪拌蟑螂奶')).reduce((s, p) => s + p.countRounded, 0), 2);
+    assert.equal(pasta48?.processes.filter(p => p.processName.includes('攪拌蟑螂奶')).reduce((s, p) => s + p.countRounded, 0), 3);
     assert.equal(dumpling60?.processes.find(p => p.processName === '攪拌蟑螂奶')?.countRounded, 3);
   });
 });
@@ -481,12 +481,6 @@ describe('Phase 5 sandboxGeometry & referenceGuard (UI-OPT-1)', () => {
       recipes: [
         { island: 't', name: '終端菜', machine: '自動廚師機', fluidType: '舊中間物', fluidRate: 1, inputs: [{ name: '舊食材', count: 1 }], cycleTime: 5, outputCount: 1 },
       ],
-      calcProcesses: [
-        { dish: '終端菜', processName: '烤製', machine: '舊烤爐', baseRate: 0.2, power: 1, goblins: 1 },
-      ],
-      calcMaterials: [
-        { dish: '終端菜', material: '舊食材', amount: 1, type: 'solid' },
-      ],
     };
 
     const itemRefs = findEntityReferences('item', '舊食材', mockDataset);
@@ -501,15 +495,13 @@ describe('Phase 5 sandboxGeometry & referenceGuard (UI-OPT-1)', () => {
     assert.equal(itemRenamed.intermediate[0].fluidType, '新食材');
     assert.equal(itemRenamed.intermediate[0].inputs[0].name, '新食材');
     assert.equal(itemRenamed.recipes[0].inputs[0].name, '新食材');
-    assert.equal(itemRenamed.calcMaterials[0].material, '新食材');
-    assert.equal(itemRenamed.updatedRefsCount, 4);
+    assert.equal(itemRenamed.updatedRefsCount, 3);
 
     const machRenamed = renameEntityCascade('machine', '舊烤爐', '新烤爐', mockDataset);
     assert.equal(machRenamed.machines[0].name, '新烤爐');
     assert.equal(machRenamed.items[0].source, '新烤爐');
     assert.equal(machRenamed.intermediate[0].machine, '新烤爐');
-    assert.equal(machRenamed.calcProcesses[0].machine, '新烤爐');
-    assert.equal(machRenamed.updatedRefsCount, 3);
+    assert.equal(machRenamed.updatedRefsCount, 2);
   });
 });
 
@@ -587,5 +579,71 @@ describe('Phase 6A dataNormalize, sourceOptions & machine rates', () => {
       machines: customMachines,
     });
     assert.ok(customRes.furnaces < baseRes.furnaces);
+  });
+});
+
+describe('Phase 6B fluidSplit & buildUnifiedRecipeTree', () => {
+  it('merges equal-split fluid consumers when sufficient and splits when higher demand would starve', () => {
+    // 1 fermenter @ 0.4 + 1 mixer @ 0.2 -> merged 1 blender gives 0.5 each (>= 0.4 & >= 0.2)
+    const mergedRes = planFluidDistribution([
+      { label: '發酵軟質奶酪', machine: '發酵罐', count: 1, perMachineDemand: 0.4 },
+      { label: '混合蟑螂奶油', machine: '混合機', count: 1, perMachineDemand: 0.2 },
+    ]);
+    assert.equal(mergedRes.mode, 'merged');
+    assert.equal(mergedRes.totalSuppliers, 1);
+
+    // 1 fermenter @ 0.8 + 2 mixers @ 0.3 -> merged needs 3 blenders, split needs 2
+    const splitRes = planFluidDistribution([
+      { label: '發酵軟質奶酪', machine: '發酵罐', count: 1, perMachineDemand: 0.8 },
+      { label: '混合蟑螂奶油', machine: '混合機', count: 2, perMachineDemand: 0.3 },
+    ]);
+    assert.equal(splitRes.mode, 'split');
+    assert.equal(splitRes.totalSuppliers, 2);
+    assert.equal(splitRes.mergedSuppliers, 3);
+    assert.ok(splitRes.note?.includes('3 台'));
+
+    // 1 fermenter @ 0.4 + 2 mixers @ 0.3 -> 2 blenders total
+    const cookRes = planFluidDistribution([
+      { label: '發酵軟質奶酪', machine: '發酵罐', count: 1, perMachineDemand: 0.4 },
+      { label: '混合蟑螂奶油', machine: '混合機', count: 2, perMachineDemand: 0.3 },
+    ]);
+    assert.equal(cookRes.totalSuppliers, 2);
+  });
+
+  it('traces multi-hop spoilage aging chains and respects sourceOverrides', () => {
+    const cheesePlatter = buildUnifiedRecipeTree('奶酪飛濺盤', recipes, intermediate, items, machines);
+    assert.ok(cheesePlatter.agingChains.some(c => c.targetItem === '中等熟成奶酪' && c.totalSeconds === 20));
+    assert.ok(cheesePlatter.agingChains.some(c => c.targetItem === '藍紋奶酪' && c.totalSeconds === 110));
+    // 做法 A：僅保留發酵軟質奶酪，不生出假機器列
+    assert.equal(cheesePlatter.processes.filter(p => p.processName.includes('藍紋奶酪')).length, 0);
+
+    const defaultCrepe = buildUnifiedRecipeTree('殺手薄餅', recipes, intermediate, items, machines);
+    assert.ok(defaultCrepe.processes.some(p => p.processName === '混合蟑螂奶油' && p.machine === '混合機'));
+    assert.ok(defaultCrepe.agingChains.some(c => c.rawSourceItem === '蟑螂奶油' && c.targetItem === '酸奶油'));
+
+    const yogurtCrepe = buildUnifiedRecipeTree('殺手薄餅', recipes, intermediate, items, machines, { '酸奶油': '蟑螂酸奶' });
+    assert.ok(yogurtCrepe.agingChains.some(c => c.rawSourceItem === '蟑螂酸奶' && c.targetItem === '酸奶油'));
+    assert.ok(!yogurtCrepe.processes.some(p => p.processName === '混合蟑螂奶油'));
+
+    const spiderDumpling = buildUnifiedRecipeTree('咒語餃子', recipes, intermediate, items, machines, { '義大利麵團': '蜘蛛蛋版' });
+    assert.ok(spiderDumpling.processes.some(p => p.processName === '重構蜘蛛蛋'));
+
+    const snakeDumpling = buildUnifiedRecipeTree('咒語餃子', recipes, intermediate, items, machines);
+    assert.ok(snakeDumpling.processes.some(p => p.processName === '重構蛇蛋'));
+
+    // 怪物庫克先生 @ 12/分：平分需 2 台攪拌蟑螂奶 (+1 白醬 = 3 台攪拌機)
+    const croque = buildUnifiedRecipeTree('怪物庫克先生', recipes, intermediate, items, machines, undefined, 0.2);
+    const milkProc = croque.processes.find(p => p.processName === '攪拌蟑螂奶');
+    assert.ok(milkProc && Math.ceil(0.2 / Number(milkProc.baseRate) - 1e-9) === 2);
+  });
+
+  it('passes 100% Stage 1 & Stage 2 Digital Twin audit across all 42 dishes without calculatorDb', () => {
+    const audit = runFullPlantAudit();
+    assert.equal(audit.totalDishes, 42);
+    assert.equal(
+      audit.healthyCount,
+      42,
+      `Faulty dishes: ${audit.results.filter(r => !r.isHealthy).map(r => `${r.dishName}(${r.faults.map(f => f.code).join(',')})`).join('; ')}`
+    );
   });
 });

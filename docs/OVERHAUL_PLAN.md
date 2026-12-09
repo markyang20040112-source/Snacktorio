@@ -113,7 +113,7 @@ flowchart TB
 ```text
 src/
 ├── types/                        # 型別定義（未來配合 Zod 自動推導）
-├── data/                         # 純文字 JSON 核心資料庫（machines, items, intermediateRecipes, recipes, itemIcons, sandboxBlueprints, [過渡期] calculatorDb）
+├── data/                         # 純文字 JSON 核心資料庫（machines, items, intermediateRecipes, recipes, itemIcons, sandboxBlueprints）
 ├── core/                         # ★ 純邏輯與物理領域層（無 React、無瀏覽器 DOM 依賴，Node 與瀏覽器通用）
 │   ├── math.ts                   # 分數解析、連分數最簡整數比、ceilEps 容差進位、GCD
 │   ├── physicsConstants.ts       # 暫存物理常數集中處（Phase 6 後改由 machines.json 讀取）
@@ -121,11 +121,12 @@ src/
 │   ├── dataLint.ts               # 跨表引用、重名、相似名、小數精度與格式驗證（CLI check 與網頁工作台共用）
 │   ├── solver/                   # 由原 1,375 行 solver.ts 拆成乾淨小積木
 │   │   ├── index.ts              # calculateSingleDish 對外統一入口
-│   │   ├── processIdentity.ts    # 工序識別與正規化
-│   │   ├── recipeTree.ts         # 配方樹展開引擎
+│   │   ├── processIdentity.ts    # 顯式／備援工序名稱正規化與來源選擇
+│   │   ├── recipeTree.ts         # 統一單一配方樹展開引擎（含 Q-Data-2 熟成鏈 & explicitInputs）
+│   │   ├── fluidSplit.ts         # Q-Data-3 連續流體平分與專線拆分演算法
 │   │   ├── capacity.ts           # 單台產率、向上追溯最大可支援產能 (memo 化)、過剩產能
 │   │   ├── topology.ts           # 上下游拓撲排序、輸送帶分流配比
-│   │   ├── fluidBom.ts           # 連續流體 BOM 計算
+│   │   ├── fluidBom.ts           # 連續流體 BOM 計算（資料驅動無硬編碼）
 │   │   ├── biochemicalRules.ts   # 生化特性與管線隔離警告規則表
 │   │   ├── byproductMatching.ts  # 副產物二分圖折抵匹配
 │   │   └── plantInfrastructure.ts# 雙階流體泵機階梯 + 發電熔爐 2:1:1 閉環
@@ -296,18 +297,18 @@ src/
 
 ---
 
-### Phase 6：資料模型終極統一（6A Schema 統一與效率開放編輯 ✅ 已完成；6B 消除雙帳本待進行）
+### Phase 6：資料模型終極統一（6A Schema 統一 ＋ 6B 單一帳本完成 ✅ 已完成）
 * **Phase 6A（✅ 已完成）：動到 `items.json` / `machines.json` / `intermediateRecipes.json` / `recipes.json` / `itemIcons.json`（保留 `calculatorDb.json` 作比對基準）｜1,386 指紋 0 變更｜0 警告**
   * [x] 補登錄 `糊糊`（`items.json` + `public/icons/糊糊.png` + `itemIcons.json`），消除全庫最後 1 則警告。
   * [x] 統一空值寫法為 `null`，移除 155 筆湊格子假原料 `{"name":"無","count":0}`（`intermediateRecipes` 114 筆 + `recipes` 41 筆）；`items.attributes` 改為結構化字串陣列 `string[]`；新增 `src/core/dataNormalize.ts` 相容舊版暫存／匯入。
   * [x] 在 `machines.json` 補齊結構化效率欄位（`outputRate`、`overclockOutputRate`、`powerOutput`、`overclockPowerOutput`、`fuelRate`、`overclockFuelRate`），串接 `plantInfrastructure.ts` / `recipeTree.ts` / `solver/index.ts` / `sandboxNodeFactory.ts`，並開放 `MachineManager` 網頁直接編輯連動重算。
   * [x] `intermediateRecipes.json` 補上 3 組重複做法 `variant` 標籤；`recipes.json` 新增選填 `sourceOverrides`（涵蓋替代配方與 `酸奶油` 雙來源），實作 `src/core/sourceOptions.ts`、`SourceOverridesEditor.tsx` 及 `ParallelPlanner.tsx` 即時切換試算。
-* **Phase 6B（待執行）：消除雙帳本與 77 個寫死名稱**
-  * [ ] `recipeTree.ts` 實作 `items.json` 自動往回追蹤放置熟成鏈（做法 A ＋ 沙盒緩衝節點）與 `Q-Data-3` 流體平分／自動分組拆線演算法，生成工序直接帶上 `outputItem` 與 `recipeName`。
-  * [ ] 藍圖生成器一律共用 `plan` 計算出的 `plantInfrastructure` 泵機／熔爐結果；可視需要評估 Zod Schema 驗證。
-  * [ ] 產出新統一引擎 vs 舊 `calculatorDb.json` 全 42 道逐欄差異報告並與玩家逐筆核實。
-  * [ ] 經玩家確認 42 道全數對齊後，**徹底刪除 `src/data/calculatorDb.json`** 與程式內所有 `calculatorDb` 殘留讀寫碼，同步消滅 `baseline.json` 中過渡期豁免之硬編碼物品名。
-* **驗收**：全 42 道料理計算機 ＋ 並聯 ＋ 沙盒數位雙生體檢 100% 通過，且在網頁工作台修改任一配方能即時連動所有頁面；`npm run check` 與 `npm run build` 全過。
+* **Phase 6B（✅ 已完成）：消除雙帳本與 76 個寫死名稱（42/42 數位雙生通過，0 警告）**
+  * [x] 經玩家核准修正 `蒜泥蛋醬` (`攪拌機`)、補登錄 `生義大利麵` (`擠出機`)、補齊 `麵糊` (`蜘蛛蛋版`/`蛇蛋版`)（`intermediateRecipes.json` 68 筆），並為 `recipes.json` 克洛維娜 5 道料理補齊預設 `sourceOverrides`。
+  * [x] `recipeTree.ts` (`buildUnifiedRecipeTree`) 實作 `items.json` 自動往回追蹤放置熟成鏈（做法 A ＋ 沙盒緩衝節點）與 `fluidSplit.ts`（`Q-Data-3` 流體平分／自動分組拆線 DP 演算法），生成工序直接帶上 `outputItem`、`outputIsFluid`、`recipeVariant` 與 `explicitInputs`；消除 `processIdentity.ts` / `fluidBom.ts` / `recipeTree.ts` 共 76 處硬編碼物品名（`baseline.json` `hardcodedNames` 由 123 降至 47，`src/core/solver/` 歸零）。
+  * [x] 更新 `dishBlueprintGenerator.ts` / `dishBlueprintSplitter.ts` / `parallelPlanner.ts` 串接 `explicitInputs`、流體負載均衡分線與並聯流體平分擴容，全 42 道數位雙生 Stage 1 & Stage 2 體檢達成 **42/42 Healthy**。
+  * [x] **徹底刪除 `src/data/calculatorDb.json`** 與程式內所有 `calculatorDb` 相關欄位／狀態／API／同步殘留（`types`、`dataService`、`dataHash`、`githubSync`、`DataManager`、`DataConflictModal`、`referenceGuard`、`vite.config`、`dataLint`、`scripts/check`）。
+* **驗收**：32/32 單元測試通過、42/42 數位雙生體檢全數健康、`npm run baseline`（未放寬棘輪）、`npm run check`（0 警告）與 `npm run build` 全過。
 
 ---
 
@@ -318,7 +319,7 @@ src/
 ### 類別 A：試算表時代殘留（確認淘汰即刪除）
 - [x] `docs/02_spreadsheet_architecture_and_formulas.md`（舊試算表公式手冊）➔ **Phase 0 已直接刪除**。
 - [x] `docs/README.md`、`docs/03_recipe_ingestion_sop_and_case_studies.md` 內的 `.xlsx` / `A~G 欄` / `N 欄公式` / `Row 16+` 殘留文字 ➔ **Phase 0 已全面清除**。
-- [ ] `src/data/calculatorDb.json`（5,220 行 / 115 KB 的舊 Excel 匯出工序死帳本）與 `dataService.ts` / `vite.config.ts` / `githubSync.ts` / `types` 內相關讀寫殘留 ➔ **Phase 6** 完成全 42 道料理新引擎與舊帳本 100% 逐欄核對驗證、並獲玩家簽核後徹底刪除。
+- [x] `src/data/calculatorDb.json`（5,220 行 / 115 KB 的舊 Excel 匯出工序死帳本）與 `dataService.ts` / `vite.config.ts` / `githubSync.ts` / `types` 內相關讀寫殘留 ➔ **Phase 6B 已徹底刪除並全面切換至單一統一配方樹引擎（42/42 數位雙生通過）**。
 
 ### 類別 B：重構搬移後被取代的舊程式碼與過時文件／腳本
 - [x] `docs/HANDOFF_D_GROUP.md`（已完工階段交接檔）➔ **Phase 0 已直接刪除**。

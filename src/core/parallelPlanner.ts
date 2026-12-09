@@ -1,5 +1,6 @@
 import { Recipe, ProcessNode, FeederStrategy, DownstreamTarget, IntermediateRecipe, CalculationResult, Item, ConsolidatedProcessRecord, Machine } from '../types';
 import { calculateSingleDish, settlePlantInfrastructure, isScorchingDish, getProcessRealSurplusRate, sortProcessesDownstreamToUpstream, computeIntegerRatio } from './solver';
+import { planFluidDistribution } from './solver/fluidSplit';
 import { matchParallelByproductFeeders, isBaseConsumerProcess } from './solver/byproductMatching';
 import { dataService } from '../services/dataService';
 import { formatFractionOrDecimal, gcdArray, ceilEps } from './math';
@@ -34,13 +35,31 @@ function consolidatePlan(
   individualResults.forEach(item => {
     if (!item.calc) return;
     item.calc.processes.forEach((p: ProcessNode) => {
-      if (p.processName.includes('(') && p.processName.includes(')')) {
+      if (p.processName.includes('(') && p.processName.includes(')') && (p.downstreamTargets?.length ?? 0) === 1) {
         const baseName = p.processName.replace(/\(.*?\)/, '').trim();
         const targetMach = (p.downstreamTargets?.[0] as any)?.machine || (p.downstreamTargets?.[0] as any)?.targets?.[0]?.machine;
         if (targetMach) {
           dedicatedNameMap.set(`${p.machine}\u0000${baseName}\u0000${targetMach}`, p.processName);
         }
       }
+    });
+  });
+
+  // 偵測同一個基礎工序是否實際出現多個不同變體，僅在衝突時附加版本後綴避免不同配方誤合併
+  const variantsPerBase = new Map<string, Set<string>>();
+  individualResults.forEach(item => {
+    if (!item.calc) return;
+    item.calc.processes.forEach((p: ProcessNode) => {
+      if (!p.recipeVariant) return;
+      const baseName = p.processName.replace(/\(.*?\)/, '').trim();
+      const targetMach = (p.downstreamTargets?.[0] as any)?.machine || (p.downstreamTargets?.[0] as any)?.targets?.[0]?.machine;
+      const mappedKey = (p.downstreamTargets?.length ?? 0) === 1 && targetMach
+        ? dedicatedNameMap.get(`${p.machine}\u0000${baseName}\u0000${targetMach}`)
+        : undefined;
+      const baseProcName = mappedKey || p.processName;
+      const set = variantsPerBase.get(baseProcName) || new Set<string>();
+      set.add(p.recipeVariant);
+      variantsPerBase.set(baseProcName, set);
     });
   });
 
@@ -53,8 +72,13 @@ function consolidatePlan(
     item.calc.processes.forEach((p: ProcessNode) => {
       const baseName = p.processName.replace(/\(.*?\)/, '').trim();
       const targetMach = (p.downstreamTargets?.[0] as any)?.machine || (p.downstreamTargets?.[0] as any)?.targets?.[0]?.machine;
-      const mappedKey = targetMach ? dedicatedNameMap.get(`${p.machine}\u0000${baseName}\u0000${targetMach}`) : undefined;
-      const procKey = mappedKey || p.processName;
+      const mappedKey = (p.downstreamTargets?.length ?? 0) === 1 && targetMach
+        ? dedicatedNameMap.get(`${p.machine}\u0000${baseName}\u0000${targetMach}`)
+        : undefined;
+      const baseProcName = mappedKey || p.processName;
+      const hasVariantConflict = Boolean(p.recipeVariant && (variantsPerBase.get(baseProcName)?.size ?? 0) > 1);
+      const variantTag = hasVariantConflict ? `（${p.recipeVariant}）` : '';
+      const procKey = `${baseProcName}${variantTag}`;
 
       if (!processMap.has(procKey)) {
         processMap.set(procKey, {
@@ -72,7 +96,11 @@ function consolidatePlan(
           goblinsPerUnit: p.countRounded > 0 ? p.goblins / p.countRounded : 0,
           topologies: [],
           downstreamTargets: [],
-          feederRoles: []
+          feederRoles: [],
+          outputItem: p.outputItem,
+          outputIsFluid: p.outputIsFluid,
+          recipeVariant: p.recipeVariant,
+          explicitInputs: p.explicitInputs,
         });
       }
       const record = processMap.get(procKey)!;
@@ -218,6 +246,64 @@ function consolidatePlan(
       savedCount
     };
   });
+
+  // 跨料理共用流體產線平分擴容檢核（Q-Data-3）：確保各下游機台平分實得流率 >= 各自需求
+  if (effectivePlannedList.length > 1) {
+    const dishChefCountMap = new Map<string, number>();
+    individualResults.forEach(item => {
+      const chefProc = item.calc?.processes.find(p => p.machine === '自動廚師機');
+      dishChefCountMap.set(item.dishName, Math.max(1, chefProc?.countRounded || 1));
+    });
+    const listByName = new Map(list.map(r => [r.processName, r]));
+
+    list.forEach(record => {
+      if (!record.outputIsFluid || record.machine === '注入機' || record.isBaseFeeder) return;
+      const supplierRate = record.baseRate || 1.0;
+      const consumerAgg = new Map<string, { processName: string; machine: string; count: number; totalFlow: number }>();
+
+      record.downstreamTargets.forEach(dt => {
+        dt.targets.forEach(t => {
+          if (t.isByproduct) return;
+          const isChef = t.processName === '終端組裝' || t.machine === '自動廚師機';
+          const key = isChef ? `終端組裝::${dt.dishName}` : t.processName;
+          const existing = consumerAgg.get(key);
+          const flow = t.flowRate ?? supplierRate;
+          if (existing) {
+            existing.totalFlow += flow;
+          } else {
+            const targetRec = listByName.get(t.processName) || list.find(r => r.processName.startsWith(`${t.processName}（`));
+            const count = isChef
+              ? (dishChefCountMap.get(dt.dishName) || 1)
+              : Math.max(1, targetRec?.parallelRounded || ceilEps(flow / supplierRate));
+            consumerAgg.set(key, {
+              processName: t.processName,
+              machine: t.machine,
+              count,
+              totalFlow: flow
+            });
+          }
+        });
+      });
+
+      const groups = Array.from(consumerAgg.values())
+        .filter(g => g.count > 0 && g.totalFlow > 0)
+        .map(g => ({
+          label: g.processName,
+          machine: g.machine,
+          count: g.count,
+          perMachineDemand: Math.min(supplierRate, g.totalFlow / g.count)
+        }));
+
+      if (groups.reduce((s, g) => s + g.count, 0) > 1) {
+        const splitResult = planFluidDistribution(groups, supplierRate);
+        if (splitResult.totalSuppliers > record.parallelRounded) {
+          record.parallelRounded = splitResult.totalSuppliers;
+          record.savedCount = record.independentSum - record.parallelRounded;
+          record.splitNote = splitResult.note;
+        }
+      }
+    });
+  }
 
   // Re-normalize cross-dish downstream distribution ratios for multi-dish shared processes
   if (effectivePlannedList.length > 1) {

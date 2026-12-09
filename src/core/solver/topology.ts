@@ -1,4 +1,4 @@
-import { ProcessNode, Recipe, IntermediateRecipe, DownstreamTarget } from '../../types';
+import { ProcessNode, Recipe, IntermediateRecipe, DownstreamTarget, Item } from '../../types';
 import { computeIntegerRatio } from '../math';
 import { ITEM_ACTION_PREFIX } from '../actionVerbs';
 import { matchMaterial } from './processIdentity';
@@ -141,7 +141,8 @@ export function wireDownstreamTopology(
   nodeContexts: NodeTopologyContext[],
   primaryConsumerMachine: string,
   recipes: Recipe[],
-  intermediateRecipes: IntermediateRecipe[]
+  intermediateRecipes: IntermediateRecipe[],
+  items?: readonly Item[]
 ): void {
   const getTargetCycle = (name: string, mach: string): number => {
     if (!name) return mach === '混合機' ? 4 : 5;
@@ -163,17 +164,15 @@ export function wireDownstreamTopology(
     const consumers: { target: ProcessNode; reqCount: number; isFluid: boolean }[] = [];
     nodeContexts.forEach(other => {
       if (other === curr) return;
-      const matchingInput = other.inputs.find(inp => matchMaterial(curr.output, inp));
+      const matchingInput = other.inputs.find(inp => matchMaterial(curr.output, inp, items));
       if (matchingInput) {
-        // Dedicated pipeline isolation: if current process specifies a dedicated target in parentheses
-        // like (廚師機專線), (奶油專線), (奶酪專線), (黃油專線), only link to that matching machine/process
-        if (curr.node.processName.includes('(') && curr.node.processName.includes('專線)')) {
+        if (curr.node.splitTargetLabels && curr.node.splitTargetLabels.length > 0) {
+          if (!curr.node.splitTargetLabels.includes(other.node.processName)) return;
+        } else if (curr.node.processName.includes('(') && curr.node.processName.includes('專線)')) {
           const match = curr.node.processName.match(/\((.*?)專線\)/);
           if (match) {
             const hint = match[1];
-            const isMatch = other.node.machine.includes(hint) ||
-                            other.node.processName.includes(hint) ||
-                            (hint === '黃油' && other.node.processName.includes('奶油'));
+            const isMatch = other.node.machine.includes(hint) || other.node.processName.includes(hint);
             if (!isMatch) return;
           }
         }
