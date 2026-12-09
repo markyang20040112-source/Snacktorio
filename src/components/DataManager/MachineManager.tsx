@@ -101,8 +101,8 @@ export const MachineManager: React.FC<MachineManagerProps> = ({ machines, onSave
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
-              {filtered.map((m, idx) => (
-                <tr key={idx} className="hover:bg-slate-800/40 transition-colors">
+              {filtered.map((m) => (
+                <tr key={m.name} className="hover:bg-slate-800/40 transition-colors">
                   <td className="py-3 px-4 text-xs font-mono text-slate-400">
                     {m.category}
                   </td>

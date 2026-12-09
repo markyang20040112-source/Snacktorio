@@ -214,7 +214,7 @@ export const ItemManager: React.FC<ItemManagerProps> = ({ items, onSave }) => {
 
   const toggleAttribute = (tag: string) => {
     if (!editingItem) return;
-    const current = (editingItem.attributes || '').split(/[,/， ]/).map(s => s.trim()).filter(Boolean);
+    const current = (editingItem.attributes || '').split(/[,/，、 ]/).map(s => s.trim()).filter(Boolean);
     const has = current.includes(tag);
     const updated = has ? current.filter(t => t !== tag) : [...current, tag];
     setEditingItem({ ...editingItem, attributes: updated.join('/') });
@@ -313,10 +313,10 @@ export const ItemManager: React.FC<ItemManagerProps> = ({ items, onSave }) => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
-              {filtered.map((it, idx) => {
+              {filtered.map((it) => {
                 const isFluid = isItemFluid(it);
                 return (
-                  <tr key={idx} className="hover:bg-slate-800/40 transition-colors">
+                  <tr key={it.name} className="hover:bg-slate-800/40 transition-colors">
                     <td className="py-3 px-4 text-xs font-mono text-slate-400 whitespace-nowrap">
                       {it.island}
                     </td>
@@ -354,7 +354,7 @@ export const ItemManager: React.FC<ItemManagerProps> = ({ items, onSave }) => {
                     <td className="py-3 px-4 text-xs">
                       {it.attributes ? (
                         <div className="flex flex-wrap gap-1">
-                          {it.attributes.split(/[/,， ]/).filter(Boolean).map((t, tIdx) => (
+                          {it.attributes.split(/[/,，、 ]/).filter(Boolean).map((t, tIdx) => (
                             <span
                               key={tIdx}
                               className={`px-1.5 py-0.5 rounded text-[11px] font-medium border ${

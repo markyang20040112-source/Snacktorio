@@ -10,7 +10,7 @@ export async function syncDataToGitHub(
   config: SyncConfig,
   commitMessage: string = 'feat(data): update Snacktorio game databases from web workbench'
 ): Promise<{ success: boolean; message: string }> {
-  const { githubToken, repoOwner, repoName, branch = 'master' } = config;
+  const { githubToken, repoOwner, repoName, branch = 'main' } = config;
   if (!githubToken || !repoOwner || !repoName) {
     return { success: false, message: '請先在設定中填寫 GitHub Token、使用者名稱與倉庫名稱。' };
   }

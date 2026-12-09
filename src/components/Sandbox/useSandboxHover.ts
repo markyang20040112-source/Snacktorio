@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useMemo } from 'react';
+import { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import { SandboxConnection } from '../../core/sandbox/sandboxTypes';
 
 export type NodeGlowMode = 'source' | 'target' | 'neighbor' | null;
@@ -15,6 +15,19 @@ export function useSandboxHover(connections: SandboxConnection[]) {
 
   const hoverConnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverNodeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (hoverConnTimerRef.current) {
+        clearTimeout(hoverConnTimerRef.current);
+        hoverConnTimerRef.current = null;
+      }
+      if (hoverNodeTimerRef.current) {
+        clearTimeout(hoverNodeTimerRef.current);
+        hoverNodeTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // 當前懸停的連線物件
   const hoveredConn = useMemo(() => {

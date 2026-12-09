@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Header } from './components/Header';
 import { ParallelPlanner } from './components/ParallelPlanner/ParallelPlanner';
 import { DataManager } from './components/DataManager/DataManager';
@@ -11,10 +11,10 @@ import { DynamicBackground } from './components/Common/DynamicBackground';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'sandbox' | 'calculator' | 'data' | 'sync'>('sandbox');
-  const [machines, setMachines] = useState<Machine[]>([]);
-  const [items, setItems] = useState<Item[]>([]);
-  const [intermediate, setIntermediate] = useState<IntermediateRecipe[]>([]);
-  const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [machines, setMachines] = useState<Machine[]>(() => dataService.getMachines());
+  const [items, setItems] = useState<Item[]>(() => dataService.getItems());
+  const [intermediate, setIntermediate] = useState<IntermediateRecipe[]>(() => dataService.getIntermediateRecipes());
+  const [recipes, setRecipes] = useState<Recipe[]>(() => dataService.getRecipes());
 
   const refreshAll = () => {
     setMachines(dataService.getMachines());
@@ -22,10 +22,6 @@ export const App: React.FC = () => {
     setIntermediate(dataService.getIntermediateRecipes());
     setRecipes(dataService.getRecipes());
   };
-
-  useEffect(() => {
-    refreshAll();
-  }, []);
 
   return (
     <div className="min-h-screen text-slate-100 flex flex-col font-sans relative selection:bg-amber-500 selection:text-slate-950 bg-[#070d10]">
@@ -77,7 +73,7 @@ export const App: React.FC = () => {
             <div className="flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-400">
               <div className="flex items-center space-x-3">
                 <img
-                  src="/assets/snacktorio_logo.png"
+                  src={`${import.meta.env.BASE_URL}assets/snacktorio_logo.png`}
                   alt="Snacktorio"
                   className="h-6 w-auto object-contain pixelated opacity-80"
                 />

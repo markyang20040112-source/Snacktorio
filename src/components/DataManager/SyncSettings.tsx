@@ -1,29 +1,36 @@
 import React, { useState, useEffect } from 'react';
 import { SyncConfig } from '../../types';
 import { syncDataToGitHub } from '../../services/githubSync';
-import { RefreshCw, Key, GitBranch, Github, CheckCircle2, AlertCircle, Sparkles } from 'lucide-react';
+import { RefreshCw, Key, GitBranch, Github, CheckCircle2, AlertCircle, Sparkles, Trash2 } from 'lucide-react';
+import { loadSyncConfig, saveSyncConfig, clearSyncConfig, DEFAULT_SYNC_CONFIG } from '../../services/syncConfigStore';
 
 export const SyncSettings: React.FC = () => {
-  const [config, setConfig] = useState<SyncConfig>({
-    githubToken: '',
-    repoOwner: 'markyang20040112-source',
-    repoName: 'Snacktorio',
-    branch: 'main'
-  });
+  const [config, setConfig] = useState<SyncConfig>(() => ({ ...DEFAULT_SYNC_CONFIG }));
+  const [rememberDevice, setRememberDevice] = useState(false);
   const [commitMessage, setCommitMessage] = useState('feat(data): update Snacktorio game databases from web workbench');
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState<{ success: boolean; message: string } | null>(null);
 
   useEffect(() => {
-    const saved = localStorage.getItem('snacktorio_sync_config_v1');
-    if (saved) {
-      try { setConfig(JSON.parse(saved)); } catch {}
-    }
+    const loaded = loadSyncConfig();
+    setConfig(loaded.config);
+    setRememberDevice(loaded.rememberDevice);
   }, []);
 
   const handleSaveConfig = () => {
-    localStorage.setItem('snacktorio_sync_config_v1', JSON.stringify(config));
-    alert('✅ GitHub 同步設定已儲存至瀏覽器本地！');
+    saveSyncConfig(config, rememberDevice);
+    alert(rememberDevice
+      ? '✅ GitHub 同步設定已儲存至本機（此裝置長期保留）！'
+      : '✅ GitHub 同步設定已儲存（僅本分頁有效，關閉分頁自動清除）！'
+    );
+  };
+
+  const handleClearConfig = () => {
+    clearSyncConfig();
+    setConfig({ ...DEFAULT_SYNC_CONFIG });
+    setRememberDevice(false);
+    setSyncResult(null);
+    alert('🗑️ 已清除本機保存的 GitHub Token 與同步設定。');
   };
 
   const handleTriggerSync = async () => {
@@ -70,26 +77,26 @@ export const SyncSettings: React.FC = () => {
             <label className="block text-xs font-semibold text-slate-400 mb-1 flex items-center justify-between">
               <span>GitHub Personal Access Token (PAT)</span>
               <a
-                href="https://github.com/settings/tokens/new"
+                href="https://github.com/settings/personal-access-tokens/new"
                 target="_blank"
                 rel="noreferrer"
                 className="text-amber-400 hover:underline text-[11px]"
               >
-                點此快速產生 Token ↗
+                點此建立 Fine-grained Token ↗
               </a>
             </label>
             <div className="relative">
               <Key className="w-4 h-4 absolute left-3 top-3 text-slate-500" />
               <input
                 type="password"
-                placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+                placeholder="github_pat_... 或 ghp_..."
                 value={config.githubToken || ''}
                 onChange={(e) => setConfig({ ...config, githubToken: e.target.value })}
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-4 py-2 font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
               />
             </div>
             <p className="text-[11px] text-slate-500 mt-1">
-              只需勾選 <code className="text-slate-400">repo</code> 權限（或 fine-grained 的 Contents: Read & Write）。金鑰僅儲存於您本地瀏覽器，不會傳送至任何第三方伺服器。
+              建議使用 <strong className="text-slate-300">Fine-grained PAT</strong>，僅授權單一倉庫 <code className="text-slate-400">{config.repoName || 'Snacktorio'}</code> 的 <code className="text-slate-400">Contents: Read and write</code> 並設定到期日。金鑰預設僅存在本次分頁記憶體（關閉分頁即清除），絕不傳送至任何第三方伺服器。
             </p>
           </div>
 
@@ -121,7 +128,7 @@ export const SyncSettings: React.FC = () => {
                 <GitBranch className="w-4 h-4 absolute left-3 top-3 text-slate-500" />
                 <input
                   type="text"
-                  value={config.branch || 'master'}
+                  value={config.branch || 'main'}
                   onChange={(e) => setConfig({ ...config, branch: e.target.value })}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono"
                 />
@@ -139,13 +146,33 @@ export const SyncSettings: React.FC = () => {
             />
           </div>
 
+          <label className="flex items-center space-x-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={rememberDevice}
+              onChange={(e) => setRememberDevice(e.target.checked)}
+              className="w-4 h-4 rounded bg-slate-950 border-slate-700 text-amber-500 focus:ring-amber-500"
+            />
+            <span>記住此裝置（勾選才會寫入 localStorage 跨次保留；未勾選則關閉分頁自動清除）</span>
+          </label>
+
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-800">
-            <button
-              onClick={handleSaveConfig}
-              className="w-full sm:w-auto px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition-colors"
-            >
-              記住此電腦設定
-            </button>
+            <div className="flex items-center space-x-2 w-full sm:w-auto">
+              <button
+                onClick={handleSaveConfig}
+                className="flex-1 sm:flex-initial px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition-colors"
+              >
+                儲存連線設定
+              </button>
+              <button
+                onClick={handleClearConfig}
+                className="flex items-center space-x-1 px-3 py-2 bg-slate-950 hover:bg-rose-950/50 text-slate-400 hover:text-rose-300 border border-slate-800 hover:border-rose-800/50 rounded-xl text-xs transition-colors"
+                title="清除本機儲存的 Token 與設定"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>清除金鑰</span>
+              </button>
+            </div>
 
             <button
               onClick={handleTriggerSync}

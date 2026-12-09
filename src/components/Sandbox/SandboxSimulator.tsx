@@ -135,7 +135,8 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
     connectingSource,
     setConnectingSource,
     setIsPanning,
-    setDraggingNodeId
+    setDraggingNodeId,
+    setSelectionBox
   });
 
   // ==========================================
@@ -637,7 +638,13 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
           <button 
             onClick={() => {
               if (window.confirm('確定要清空畫布上的所有機台與管線嗎？')) {
-                setNodes([]); setConnections([]); setCurrentPlanConfig(undefined);
+                setNodes([]);
+                setConnections([]);
+                setCurrentPlanConfig(undefined);
+                setCurrentBlueprintId(null);
+                setCurrentBlueprintName('未命名產線');
+                setSelectedNodeId(null);
+                setSelectedNodeIds([]);
               }
             }}
             className="p-1 text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 rounded-lg transition-colors"
@@ -666,6 +673,7 @@ export const SandboxSimulator: React.FC<SandboxSimulatorProps> = ({
       <DigitalTwinModal
         isOpen={isDigitalTwinModalOpen} onClose={() => setIsDigitalTwinModalOpen(false)}
         currentDishName={currentDishName}
+        recipes={recipes}
         currentBlueprint={{
           id: currentBlueprintId || 'canvas', name: currentBlueprintName, description: '', createdAt: '', updatedAt: '',
           nodes, connections, pan, zoom, planConfig: currentPlanConfig,

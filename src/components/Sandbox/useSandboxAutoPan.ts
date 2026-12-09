@@ -1,6 +1,13 @@
 import React, { useRef, useEffect, useCallback } from 'react';
 import { ConnectingSource } from './SandboxConnectionsLayer';
 
+interface SelectionBox {
+  startX: number;
+  startY: number;
+  currentX: number;
+  currentY: number;
+}
+
 interface UseSandboxAutoPanProps {
   canvasRef: React.RefObject<HTMLDivElement | null>;
   pan: { x: number; y: number };
@@ -10,6 +17,7 @@ interface UseSandboxAutoPanProps {
   setConnectingSource: React.Dispatch<React.SetStateAction<ConnectingSource | null>>;
   setIsPanning: React.Dispatch<React.SetStateAction<boolean>>;
   setDraggingNodeId: React.Dispatch<React.SetStateAction<string | null>>;
+  setSelectionBox: React.Dispatch<React.SetStateAction<SelectionBox | null>>;
 }
 
 /** 畫布邊緣自動推鏡頭 (Auto-Pan) 與滑鼠全域釋放監聽 */
@@ -21,7 +29,8 @@ export function useSandboxAutoPan({
   connectingSource,
   setConnectingSource,
   setIsPanning,
-  setDraggingNodeId
+  setDraggingNodeId,
+  setSelectionBox
 }: UseSandboxAutoPanProps) {
   const panRef = useRef(pan);
   panRef.current = pan;
@@ -113,19 +122,21 @@ export function useSandboxAutoPan({
   }, [canvasRef, startAutoPan, stopAutoPan]);
 
   useEffect(() => {
-    const handleGlobalMouseUp = () => {
+    const cancelAllInteractions = () => {
       stopAutoPan();
       setIsPanning(false);
       setDraggingNodeId(null);
+      setConnectingSource(null);
+      setSelectionBox(null);
     };
-    window.addEventListener('mouseup', handleGlobalMouseUp);
-    window.addEventListener('blur', stopAutoPan);
+    window.addEventListener('mouseup', cancelAllInteractions);
+    window.addEventListener('blur', cancelAllInteractions);
     return () => {
-      window.removeEventListener('mouseup', handleGlobalMouseUp);
-      window.removeEventListener('blur', stopAutoPan);
+      window.removeEventListener('mouseup', cancelAllInteractions);
+      window.removeEventListener('blur', cancelAllInteractions);
       stopAutoPan();
     };
-  }, [stopAutoPan, setIsPanning, setDraggingNodeId]);
+  }, [stopAutoPan, setIsPanning, setDraggingNodeId, setConnectingSource, setSelectionBox]);
 
   return {
     lastMousePosRef,

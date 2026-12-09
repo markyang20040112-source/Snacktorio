@@ -15,7 +15,7 @@ import { matchByproductFeeders } from './byproductMatching';
 import { getProcessOutputItem, getProcessInputItems } from './processIdentity';
 import { generateProcessesFromRecipe } from './recipeTree';
 import { getProcessRealSurplusRate } from './capacity';
-import { sortProcessesDownstreamToUpstream, wireDownstreamTopology } from './topology';
+import { assignProcessTiers, sortProcessesDownstreamToUpstream, wireDownstreamTopology } from './topology';
 import { computeDishFluidDemands } from './fluidBom';
 import { buildBiochemicalWarnings } from './biochemicalRules';
 
@@ -239,7 +239,7 @@ export function calculateSingleDish(
   wireDownstreamTopology(nodeContexts, primaryConsumerMachine, recipes, intermediateRecipes);
 
   // 先行計算拓撲層級 (tier)，以利底料起始啟動機依層級深度進行最優評選
-  sortProcessesDownstreamToUpstream(processNodes);
+  assignProcessTiers(processNodes);
 
   // 3. 泛用底料收割機 (Base Feeder Harvesters - 物質操縱機或任何需「任意物品/底料」之設備)
   const { offsetCount, offsetSource } = matchByproductFeeders(

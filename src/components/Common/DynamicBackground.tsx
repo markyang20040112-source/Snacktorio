@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Play, Pause, SkipForward } from 'lucide-react';
 
 interface Scene {
@@ -64,6 +64,7 @@ export const DynamicBackground: React.FC = () => {
   const [currentOrigin, setCurrentOrigin] = useState('50% 50%');
   const [nextOrigin, setNextOrigin] = useState('20% 25%');
   const [showControls, setShowControls] = useState(false);
+  const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Pick a random origin that is different from previous
   const getRandomOrigin = (prev: string): string => {
@@ -71,31 +72,43 @@ export const DynamicBackground: React.FC = () => {
     return choices[Math.floor(Math.random() * choices.length)] || '50% 50%';
   };
 
-  const advanceScene = () => {
+  const transitionToScene = (targetIdx: number) => {
+    if (fadeTimerRef.current) {
+      clearTimeout(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    }
+    const targetOrigin = getRandomOrigin(currentOrigin);
     setIsCrossfading(true);
-    const incomingIdx = (currentIndex + 1) % SCENES.length;
-    setNextIndex(incomingIdx);
-    setNextOrigin(getRandomOrigin(currentOrigin));
+    setNextIndex(targetIdx);
+    setNextOrigin(targetOrigin);
 
-    // After fade transition (2.5s), commit current index
-    setTimeout(() => {
-      setCurrentIndex(incomingIdx);
-      setCurrentOrigin(nextOrigin);
+    // After fade transition (2.5s), commit current index and exact targetOrigin
+    fadeTimerRef.current = setTimeout(() => {
+      fadeTimerRef.current = null;
+      setCurrentIndex(targetIdx);
+      setCurrentOrigin(targetOrigin);
       setIsCrossfading(false);
     }, 2500);
+  };
+
+  const advanceScene = () => {
+    const incomingIdx = (currentIndex + 1) % SCENES.length;
+    transitionToScene(incomingIdx);
   };
 
   const jumpToScene = (idx: number) => {
     if (idx === currentIndex || isCrossfading) return;
-    setIsCrossfading(true);
-    setNextIndex(idx);
-    setNextOrigin(getRandomOrigin(currentOrigin));
-    setTimeout(() => {
-      setCurrentIndex(idx);
-      setCurrentOrigin(nextOrigin);
-      setIsCrossfading(false);
-    }, 2500);
+    transitionToScene(idx);
   };
+
+  useEffect(() => {
+    return () => {
+      if (fadeTimerRef.current) {
+        clearTimeout(fadeTimerRef.current);
+        fadeTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -104,7 +117,7 @@ export const DynamicBackground: React.FC = () => {
     }, SCENE_DURATION_MS);
 
     return () => clearInterval(timer);
-  }, [isPlaying, currentIndex, currentOrigin, nextOrigin, isCrossfading]);
+  }, [isPlaying, currentIndex, currentOrigin, isCrossfading]);
 
   const currentScene = SCENES[currentIndex];
   const nextScene = SCENES[nextIndex];

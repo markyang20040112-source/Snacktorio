@@ -3,13 +3,15 @@ import { computeIntegerRatio } from '../math';
 import { ITEM_ACTION_PREFIX } from '../actionVerbs';
 import { matchMaterial } from './processIdentity';
 
-export function sortProcessesDownstreamToUpstream<T extends {
+interface TierSortableProcess {
   processName: string;
   machine: string;
   isBaseFeeder?: boolean;
   downstreamTargets?: any[];
   tier?: number;
-}>(processes: T[]): T[] {
+}
+
+function computeProcessTierMap<T extends TierSortableProcess>(processes: T[]): Map<string, number> {
   const tierMap = new Map<string, number>();
 
   // 1. Identify Terminal / Outermost downstream nodes (Tier 0)
@@ -96,25 +98,37 @@ export function sortProcessesDownstreamToUpstream<T extends {
     }
   });
 
-  // Assign tier property to each node
+  return tierMap;
+}
+
+/** 原地標註各工序節點的拓撲 tier，供後續副產物啟動機選擇參考 */
+export function assignProcessTiers<T extends TierSortableProcess>(processes: T[]): void {
+  const tierMap = computeProcessTierMap(processes);
   processes.forEach(p => {
     p.tier = tierMap.get(p.processName) ?? 50;
   });
+}
 
-  // 4. Sort:
+/** 依拓撲距離由下游至上游排序（純函式：不改寫傳入陣列與元素物件） */
+export function sortProcessesDownstreamToUpstream<T extends TierSortableProcess>(processes: T[]): T[] {
+  const tierMap = computeProcessTierMap(processes);
+
+  // Sort:
   // 1) Tier ASC (0, 1, 2...)
   // 2) Machine type (grouping same machine in same tier together)
   // 3) Process name
-  return [...processes].sort((a, b) => {
-    const tierA = tierMap.get(a.processName) ?? 50;
-    const tierB = tierMap.get(b.processName) ?? 50;
-    if (tierA !== tierB) return tierA - tierB;
+  return processes
+    .map(p => ({ ...p, tier: tierMap.get(p.processName) ?? 50 }))
+    .sort((a, b) => {
+      const tierA = a.tier ?? 50;
+      const tierB = b.tier ?? 50;
+      if (tierA !== tierB) return tierA - tierB;
 
-    const machCmp = a.machine.localeCompare(b.machine, 'zh-Hant');
-    if (machCmp !== 0) return machCmp;
+      const machCmp = a.machine.localeCompare(b.machine, 'zh-Hant');
+      if (machCmp !== 0) return machCmp;
 
-    return a.processName.localeCompare(b.processName, 'zh-Hant');
-  });
+      return a.processName.localeCompare(b.processName, 'zh-Hant');
+    });
 }
 
 export interface NodeTopologyContext {

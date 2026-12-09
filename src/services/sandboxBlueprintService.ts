@@ -1,9 +1,7 @@
 import { SandboxBlueprint, SandboxNodeData, SandboxConnection, SandboxPlanConfig } from '../core/sandbox/sandboxTypes';
-import { SyncConfig, Recipe } from '../types';
+import { SyncConfig } from '../types';
 import { syncDataToGitHub } from './githubSync';
-import { buildDishBlueprint } from '../core/sandbox/dishBlueprintGenerator';
 import { getBuiltInBlueprints } from './builtInBlueprints';
-import { dataService } from './dataService';
 
 const STORAGE_KEY = 'snacktorio_sandbox_blueprints_v1';
 const MIGRATION_V2_KEY = 'snacktorio_sandbox_blueprints_v2_migrated';
@@ -220,36 +218,6 @@ class SandboxBlueprintService {
   }
 
   /**
-   * 重置專案庫 (保留使用者專案)
-   */
-  public restoreOfficialBlueprints(): SandboxBlueprint[] {
-    return this.getAllBlueprints();
-  }
-
-  /**
-   * 為新食譜即時生成專案藍圖並直接寫入專案庫 (供 RecipeManager 登錄新食譜時自動調用)
-   */
-  public generateAndSaveRecipeBlueprint(dish: Recipe): SandboxBlueprint {
-    const allRecipes = dataService.getRecipes();
-    const idx = allRecipes.findIndex(r => r.name === dish.name);
-    const bp = buildDishBlueprint(dish, idx >= 0 ? idx : allRecipes.length);
-
-    const currentList = this.getAllBlueprints();
-    const existingIndex = currentList.findIndex(b => b.id === bp.id || b.stats?.mainDishes.includes(dish.name));
-
-    let updatedList: SandboxBlueprint[];
-    if (existingIndex >= 0) {
-      currentList[existingIndex] = bp;
-      updatedList = [...currentList];
-    } else {
-      updatedList = [bp, ...currentList];
-    }
-
-    this.saveList(updatedList);
-    return bp;
-  }
-
-  /**
    * 重新命名專案
    */
   public renameBlueprint(id: string, newName: string): boolean {
@@ -314,6 +282,7 @@ class SandboxBlueprintService {
           connections: item.connections,
           pan: item.pan || { x: 0, y: 0 },
           zoom: item.zoom || 1,
+          planConfig: item.planConfig,
           stats: item.stats || this.extractStats(item.nodes)
         };
         itemsToAdd.push(validItem);

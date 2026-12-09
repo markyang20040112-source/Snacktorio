@@ -3,6 +3,22 @@
 > 本檔案收錄自 `PROJECT_STATUS.md` 移出之完整歷史決策紀錄（原文逐字保留，未做任何改寫）。
 > 最新條目置於最上方；新的詳細紀錄請追加於「最新紀錄」區塊頂端，`PROJECT_STATUS.md` 僅保留精簡摘要。
 
+* **2026-12-09｜專案整改 Phase 2：核心純度修復、安全性加固與工作台／沙盒互動 Bug 排除**：
+  - **純邏輯與狀態純度修復**：
+    1. `src/core/parallelPlanner.ts` 彙整 `downstreamTargets` 時深拷貝 `targets`，徹底修復跨料理整併與比例重整污染 `individualResults` 單料理計算結果的問題（前後快照比對：`single|*`、`sandbox|*` 與 `consolidated` 零變更，僅 272 筆多料理 `individualResults` 恢復正確未污染原始配比）。
+    2. `src/core/solver/topology.ts` 將 `sortProcessesDownstreamToUpstream` 改為純函式不改寫傳入陣列，並拆出明確的 `assignProcessTiers` 供 `core/solver/index.ts` 使用。
+    3. `tests/invariants.test.ts` 新增上述兩項純度不變量測試（總計 14/14 通過）。
+  - **安全性與服務層加固**：
+    1. 新增 `src/services/syncConfigStore.ts` 統一管理 `snacktorio_sync_config_v1`：PAT 預設存於 `sessionStorage`（關閉分頁即清除），僅於使用者明確勾選「記住此裝置」時寫入 `localStorage`；支援一鍵清除金鑰；`githubSync.ts` / `SyncSettings.tsx` / `SandboxBlueprintModal.tsx` 統一預設分支為 `'main'`，並指引使用單一 Repo + Contents R/W + 到期日之 Fine-grained PAT。
+    2. `vite.config.ts` 本地存檔端點加上 `apply: 'serve'`、限制 `Content-Type: application/json`、驗證 `localhost`/`127.0.0.1` `Origin`、限制 5 MB 大小與 JSON 結構型別檢查、改用 `.tmp` 暫存檔原子寫入 (`renameSync`)；`dataService.ts` 限制 `tryLocalDiskSave` 僅在 `import.meta.env.DEV` 執行並加上 `localStorage` 未定義防護（消除 Node 執行測試與檢查腳本時的雜訊）。
+    3. `sandboxBlueprintService.ts` 移除死碼 `restoreOfficialBlueprints` 與 `generateAndSaveRecipeBlueprint`，`importBlueprintsJson` 補回保留 `planConfig`；`RecipeManager.tsx` 移除儲存食譜時偷寫凍結藍圖的副作用。
+  - **UI、資料工作台與沙盒互動修正**：
+    1. `IntermediateManager.tsx` 移除無效的 `outputType` 假切換鈕，改為依 `fluidNames` / `items.isFluid` 動態推導的唯讀型態判定徽章（`💧 液態` / `📦 固態`）。
+    2. `App.tsx` 修正頁尾 Logo 改用 `${import.meta.env.BASE_URL}` 修復子路徑部署破圖，並改為同步初始載入資料狀態；`ParallelPlanner.tsx` 移除寫死的 `'鮮紅濃湯'` 預設值改取 `recipes[0]?.name`。
+    3. 修復 `ItemManager.tsx` 頓號 `、` 分割遺漏、`RecipeManager.tsx` `fluidOptions` 缺 `items` 依賴與原地改寫 `newInputs`、全站工作台表格 `key={idx}`、以及 `ItemIcon.tsx` / `iconHelper.ts` 破圖狀態未重置與依 `revision` 快取解析＋即時讀取 `recipes`。
+    4. 修復 `SandboxSimulator.tsx` 清空畫布未重設 `currentBlueprintId` 導致 `Ctrl+S` 誤覆寫風險、`useSandboxAutoPan.ts` 全域 `mouseup`/`blur` 清除殘留拉線與框選、`DigitalTwinModal.tsx` 僅於開啟時取快照執行體檢避免背景重算，以及 `useSandboxHover.ts` 與 `DynamicBackground.tsx` 計時器清理與閉包舊值修正。
+  - **驗收**：`src/data/*.json` 零變動，`hardcodedTotal` 降至 122（移除兩處 `'鮮紅濃湯'` 殘留），`baseline.json` `lineCounts` 維持 `{}`，`npm run check` 與 `npm run build` 全數通過。
+
 * **2026-12-08｜專案整改 Phase 0 + Phase 1：兩層精實 `.md` AI 地圖、品質閘門棘輪與單元測試、四層模組化拆檔（1,386 組指紋零變更）**：
   - **廢檔徹底清理**：清除退役試算表手冊 `docs/02_spreadsheet_architecture_and_formulas.md`、已完工交接檔 `docs/HANDOFF_D_GROUP.md`、過時 Python 腳本 `scripts/github_push.py`、2 張重複背景圖（`snacktorio_bg.jpg`、`snacktorio_screenshot1.jpg`）、14 張未引用舊圖示，以及本機 `scratch/`、`.venv/`、`__pycache__/`。
   - **四層單向依賴重構 (`data ➔ core ➔ services ➔ components`)**：建立純 TS、零 React 依賴的 `src/core/` 領域層，徹底解除過往 `services` 反向引用 `components/Sandbox/` 的依賴倒置。

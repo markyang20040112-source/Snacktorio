@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { getItemIcon } from '../../utils/iconHelper';
 
 export interface ItemIconProps {
@@ -30,6 +30,10 @@ export const ItemIcon: React.FC<ItemIconProps> = ({
 }) => {
   const [hasError, setHasError] = useState(false);
   const iconUrl = getItemIcon(name, icon);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [name, icon]);
 
   if (!iconUrl || hasError) {
     return null;

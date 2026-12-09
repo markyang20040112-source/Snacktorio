@@ -90,7 +90,7 @@ function consolidatePlan(
       if (p.downstreamTargets && p.downstreamTargets.length > 0) {
         record.downstreamTargets.push({
           dishName: item.dishName,
-          targets: p.downstreamTargets
+          targets: p.downstreamTargets.map(t => ({ ...t }))
         });
       }
       if (p.feederRole && p.feederNote) {

@@ -45,7 +45,7 @@
 | `src/core/catalog.ts` | 物品分類、流體判定、原料來源機台、中和配餐 (`findRemedyRecipe`)、機台規格 (`machineSpec`) 與祖源防死鎖 |
 | `src/core/dataLint.ts` & `src/core/math.ts` | 純資料完整性與錯字檢查（CLI 與工作台共用）、分數與 GCD 數學工具 |
 | `src/core/parallelPlanner.ts` | 多料理並聯純運算層 (`runParallelPlan`、`consolidatePlan`) |
-| `src/services/` | JSON 載入／`localStorage` 暫存 (`dataService.ts`)、GitHub API 原子同步 (`githubSync.ts`)、官方藍圖生成 (`builtInBlueprints.ts`)、專案庫存取 (`sandboxBlueprintService.ts`) |
+| `src/services/` | JSON 載入／`localStorage` 暫存 (`dataService.ts`)、Token 安全設定 (`syncConfigStore.ts`)、GitHub API 原子同步 (`githubSync.ts`)、官方藍圖生成 (`builtInBlueprints.ts`)、專案庫存取 (`sandboxBlueprintService.ts`) |
 | `src/components/ParallelPlanner/` | 產線平衡計算機 UI（`ParallelPlanner` + `FluidStation` / `PowerStation` / `ProcessTable` / `KpiSummary`） |
 | `src/components/Sandbox/` | `SandboxSimulator`（拆出 `sandboxNodeFactory`、`sandboxConnectionRules`、`useSandboxClipboard`、`useSandboxViewport`）、`DigitalTwinModal`、`SandboxPlannerTab`、`SandboxNode` 等純介面元件 |
 | `src/components/DataManager/` | 資料工作台各管理分頁（拆出 `machineFormConfig`、`EntityModal`、`InputRowsEditor`）與同步設定 |
@@ -106,6 +106,7 @@
 ## 7. 近期決策摘要 (Recent Decisions)
 > 完整原文見 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)。新紀錄請先追加詳細內容至 CHANGELOG 頂端，再於此更新摘要（保留最近約 10 筆）。
 
+* **2026-12-09｜專案整改 Phase 2：純函式修復、安全性加固與工作台／沙盒互動 Bug 排除**：新增 `syncConfigStore.ts` 將 PAT 預設存於 `sessionStorage`、統一分支 `main`、加固 `vite.config.ts` 本地存檔端點、修復 `parallelPlanner.ts` 共享物件原地改寫與 `topology.ts` 純度、`IntermediateManager` 假切換鈕改唯讀判定徽章，並排除沙盒清空、框選／連線懸空、數位雙生重複體檢、圖示快取與表格鍵等多項互動陷阱；`npm run check`（14/14 單元測試 ＋ 1,386 指紋）與 `npm run build` 全過。詳細決策見 `docs/CHANGELOG.md` 與 `docs/OVERHAUL_PLAN.md`。
 * **2026-12-08｜專案整改 Phase 0 + Phase 1：兩層 `.md` AI 地圖、品質閘門棘輪與單元測試、四層模組化拆檔（1,386 組指紋零變更）**：完成舊試算表手冊／廢棄腳本／16 張未用圖檔與本地暫存清除；新增 `src/core/` 四層單向依賴架構，將 `solver.ts`、`SandboxSimulator.tsx`、`IntermediateManager.tsx` 全面拆降至 800 行以下（`baseline.json` `lineCounts` 清零），合併 `RecipeSearchSelect` 至 `SearchableSelect`，新增 `tests/invariants.test.ts` 與 `src/core/dataLint.ts`，強化本機 `dataHash` 防跳過與 `--allow-grow` 棘輪。詳細決策見 `docs/CHANGELOG.md` 與 `docs/OVERHAUL_PLAN.md`。
 * **2026-10-20｜並聯規劃注入機原料扣減、專線工序整併、多對一分流孤島修復與實裝孤島機台檢驗**：全廠環境池恆為 1 台注入機並扣除超額原料需求，修復並聯共用注入機原料機（如採收辣椒）重複生成而懸空；專線名稱動態規範化整併消除重複奶酪專線機台；修復 `partitionTargetsToSuppliers` 裝箱分流在多上游供單一下游時未分配目標造成懸空；`sandboxPhysics.ts` 實裝零輸入機台未接線背壓阻斷閒置（稼動率 0%）；`digitalTwinAudit.ts` 雙階實裝 `ERR_ORPHAN_MACHINE_DETECTED` 孤島機台檢核與彈窗輸出接線狀態；全廠 88 組藍圖 0 孤島機台達成。`npm run check` 與 `npm run build` 通過。
 * **2026-10-18｜並聯規劃廚師機液體路由與電網負載同步修復、移除42道食譜巡檢**：修復 `dishBlueprintGenerator.ts` 終端廚師機未依 `dishName` 篩選導致多料理共用攪拌機錯接飢餓；修復 `plantInfrastructure.ts` 超頻發電熔爐進位時操縱機負載未同步至 `totalLoad` 造成 1 FV/s 差距；`DigitalTwinModal.tsx` 徹底移除已退役的 42 道巡檢分頁（372 行）。`npm run check` 通過。

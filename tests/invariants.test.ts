@@ -17,6 +17,8 @@ import {
   machineSpec,
 } from '../src/core/catalog';
 import { runDataLint } from '../src/core/dataLint';
+import { calculateSingleDish, sortProcessesDownstreamToUpstream } from '../src/core/solver';
+import { runParallelPlan } from '../src/core/parallelPlanner';
 import type { Item, Machine, IntermediateRecipe, Recipe } from '../src/types';
 
 const dataDir = join(import.meta.dirname, '..', 'src', 'data');
@@ -190,5 +192,42 @@ describe('core/dataLint', () => {
     // 已知唯一問題為 冰塊 -> 糊糊，除此之外應無結構性引用錯誤
     const unexpected = res.issues.filter(msg => !msg.includes('糊糊'));
     assert.deepEqual(unexpected, []);
+  });
+});
+
+describe('core/solver & parallelPlanner purity', () => {
+  it('sortProcessesDownstreamToUpstream does not mutate input array or node tier', () => {
+    const input: Array<{
+      processName: string;
+      machine: string;
+      downstreamTargets: { processName: string; ratio: number }[];
+      tier?: number;
+    }> = [
+      { processName: '收割土豆', machine: '收割機', downstreamTargets: [{ processName: '終端組裝', ratio: 1 }] },
+      { processName: '終端組裝', machine: '自動廚師機', downstreamTargets: [] },
+    ];
+    const sorted = sortProcessesDownstreamToUpstream(input);
+    assert.equal(input[0].processName, '收割土豆');
+    assert.equal(input[0].tier, undefined);
+    assert.equal(sorted[0].processName, '終端組裝');
+    assert.equal(sorted[0].tier, 0);
+    assert.equal(sorted[1].processName, '收割土豆');
+    assert.equal(sorted[1].tier, 1);
+  });
+
+  it('runParallelPlan does not mutate individualResults downstreamTargets during consolidation', () => {
+    const plan = runParallelPlan(
+      [
+        { id: '1', dishName: '惡魔鷹身女妖', rateMin: 12 },
+        { id: '2', dishName: '反胃辣芝士', rateMin: 12 },
+      ],
+      'overclock',
+      'recycle',
+      recipes
+    );
+    for (const item of plan.individualResults) {
+      const single = calculateSingleDish(item.dishName, item.rateMin / 60, 'overclock', 'recycle');
+      assert.deepEqual(item.calc?.processes, single?.processes);
+    }
   });
 });

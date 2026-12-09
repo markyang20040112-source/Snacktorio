@@ -86,7 +86,7 @@
 - [x] 確認本機工作流是否已不再需要 `scripts/github_push.py`（已獲玩家確認並於 Phase 0 清除）
 - [x] 確認是否可刪除 `public/icons/` 中 14 張未被 `itemIcons.json` 引用的圖示，以及 `public/assets/` 中 2 張重複背景圖（已獲玩家確認並於 Phase 0 清除）
 - [x] **⚠ 特別確認（未進 Git、無法從 Git 還原）**：`scratch/`、`.venv/`、`__pycache__/`（已獲玩家確認並於 Phase 0 永久清除）
-- [ ] 確認工作台 `IntermediateManager` 裡目前沒寫入資料的「固態／液態」切換按鈕（`outputType`），實際應該移除這個假 UI，還是真的需要這個欄位？（Phase 2 前確認）
+- [x] 確認工作台 `IntermediateManager` 裡目前沒寫入資料的「固態／液態」切換按鈕（`outputType`），實際應該移除這個假 UI，還是真的需要這個欄位？（已與玩家確認：移除假切換鈕並改為依 `fluidNames` / `items.isFluid` 推導之唯讀判定徽章，於 Phase 2 完成）
 
 ---
 
@@ -240,22 +240,22 @@ src/
 
 ---
 
-### Phase 2：修復低風險程式 Bug、安全漏洞與操作陷阱
-* **不動 `src/data/*.json`｜回歸指紋預期不變（若並聯共享物件等影響極少數案例，必先逐欄比對報告後才決定）｜需核實：`Q-Tool-1`**
-* [ ] **（來自 `@[Quote]`）修復並聯規劃共享物件原地改寫**：`core/parallelPlanner.ts` 彙整 `downstreamTargets` 時改成深拷貝副本，不再污染單料理結果（`individualResults`）；統一 `sortProcessesDownstreamToUpstream` 語意。
-* [ ] **（來自 `@[Quote]`）修復頁尾 Logo 破圖**：`src/App.tsx` 頁尾圖片改用 `${import.meta.env.BASE_URL}assets/snacktorio_logo.png`。
-* [ ] **（來自 `@[Quote]`）GitHub Token 安全升級**：抽出共用 `syncConfigStore.ts`（統一使用 `STORAGE_KEYS` 並移除 `SandboxBlueprintModal` 重複讀寫），預設將 PAT 改存於分頁關閉即清除的 `sessionStorage`（「記住此裝置」為明確勾選選項），並於 `SyncSettings` 文案明確指引使用單一 Repo + Contents R/W + 有期限的 Fine-grained PAT，提供一鍵清除按鈕；統一預設同步分支為 `'main'`。
-* [ ] **加固 Vite dev 本地存檔端點 (`vite.config.ts`)**：加上 `apply: 'serve'`、強制檢查 `Content-Type: application/json` 與本機 `Origin`（防範跨站 CSRF 惡意寫入 `src/data/`）、限制大小、驗證陣列／結構並先寫暫存檔再 rename；前端 `tryLocalDiskSave` 僅在 `import.meta.env.DEV` 執行。
-* [ ] **停止工作台偷存凍結藍圖**：移除 `RecipeManager.tsx:348` 的 `generateAndSaveRecipeBlueprint` 呼叫（並清理死碼 `restoreOfficialBlueprints`、`importBlueprintsJson` 補回 `planConfig`）。
-* [ ] **修復沙盒資料遺失與互動 Bug**：
+### Phase 2：修復低風險程式 Bug、安全漏洞與操作陷阱（✅ 已完成）
+* **不動 `src/data/*.json`｜回歸指紋：`single` / `sandbox` / `consolidated` 100% 不變（僅 `plan` 多料理 `individualResults.downstreamTargets` 恢復未污染原始值）｜需核實：`Q-Tool-1`（已解決）**
+* [x] **（來自 `@[Quote]`）修復並聯規劃共享物件原地改寫**：`core/parallelPlanner.ts` 彙整 `downstreamTargets` 時改成複製副本，不再污染單料理結果（`individualResults`）；統一 `sortProcessesDownstreamToUpstream` 純函式語意（另拆出明確的 `assignProcessTiers`）。
+* [x] **（來自 `@[Quote]`）修復頁尾 Logo 破圖**：`src/App.tsx` 頁尾圖片改用 `${import.meta.env.BASE_URL}assets/snacktorio_logo.png`，並改為同步初始化資料狀態。
+* [x] **（來自 `@[Quote]`）GitHub Token 安全升級**：抽出共用 `src/services/syncConfigStore.ts`（統一使用 `STORAGE_KEYS` 並移除 `SandboxBlueprintModal` 重複讀寫），預設將 PAT 改存於分頁關閉即清除的 `sessionStorage`（「記住此裝置」為明確勾選選項），於 `SyncSettings` 與 `SandboxBlueprintModal` 文案明確指引使用單一 Repo + Contents R/W + 有期限的 Fine-grained PAT，提供一鍵清除金鑰按鈕；統一預設同步分支為 `'main'`。
+* [x] **加固 Vite dev 本地存檔端點 (`vite.config.ts`)**：加上 `apply: 'serve'`、強制檢查 `Content-Type: application/json` 與本機 `Origin`（防範跨站 CSRF 惡意寫入 `src/data/`）、限制 5 MB 上限、驗證陣列／結構並先寫暫存檔再 rename；前端 `tryLocalDiskSave` 僅在 `import.meta.env.DEV` 執行，且 `dataService` 加上 Node 無 `localStorage` 防護。
+* [x] **停止工作台偷存凍結藍圖**：移除 `RecipeManager.tsx` 的 `generateAndSaveRecipeBlueprint` 呼叫（並清理死碼 `restoreOfficialBlueprints` / `generateAndSaveRecipeBlueprint`，`importBlueprintsJson` 補回 `planConfig`）。
+* [x] **修復沙盒資料遺失與互動 Bug**：
   * 按「清空畫布」同時重設 `currentBlueprintId` 與名稱，避免誤按 `Ctrl+S` 覆蓋已存專案。
-  * `useSandboxAutoPan` 全域 `mouseup` 一併清除懸空拉線與框選狀態。
+  * `useSandboxAutoPan` 全域 `mouseup` / `blur` 一併清除懸空拉線與框選狀態。
   * `DigitalTwinModal` 僅在開啟瞬間取快照並改用 props 的 `recipes`，解決重複體檢。
-  * 修正 `DynamicBackground`、`useSandboxHover` 計時器清理與閉包舊值；修正 `RecipeManager` `fluidOptions` 漏 `items` 依賴；修正 `IntermediateManager` / `RecipeManager` 直接修改 state 陣列物件；修正全站表格 `key={idx}` 與 `ItemIcon` 錯誤狀態殘留（並快取圖示查詢、終端料理改讀即時 `recipes`）。
+  * 修正 `DynamicBackground`、`useSandboxHover` 計時器清理與閉包舊值；修正 `RecipeManager` `fluidOptions` 漏 `items` 依賴；修正 `RecipeManager` 直接修改 state 陣列物件；修正全站表格 `key={idx}` 與 `ItemIcon` 錯誤狀態殘留（並依 `revision` 快取圖示查詢、終端料理改讀即時 `recipes`）；修正 `ItemManager` 頓號 `、` 屬性分割。
   * 修正 `ParallelPlanner` 預設料理不寫死 `'鮮紅濃湯'` 改取 `recipes[0]?.name`。
 * [x] *(已獲玩家確認並於 Phase 0 提前完成)* 徹底刪除過時的 `scripts/github_push.py`、移除 2 張重複背景 JPG（`snacktorio_bg.jpg`、`snacktorio_screenshot1.jpg`）、移除 14 張未引用舊圖示（`*植株.png`、`*(礦石方塊).png`、`*(香料方塊).png`）、清理本機 `scratch/`、`.venv/`、`__pycache__/`。
-* [ ] *(待 `Q-Tool-1` 最後一題核實後)* 處理 `IntermediateManager` 的 `outputType` 假切換鈕。
-* **驗收**：`npm run check`、`npm run build`、`vitest` 通過，並實際操作網頁確認所有互動修復正常。
+* [x] 處理 `IntermediateManager` 的 `outputType` 假切換鈕：移除假按鈕，改為依 `fluidNames` / `items.isFluid` 推導之唯讀型態判定徽章（`💧 液態` / `📦 固態`）。
+* **驗收**：`npm run check`、`npm run build`、14/14 單元測試全數通過；快照比對確認 `single|*`、`sandbox|*` 與 `plan|*` `consolidated` 零變動，僅 272 筆多料理 `individualResults` 解除污染恢復原值。
 
 ---
 

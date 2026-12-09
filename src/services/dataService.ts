@@ -5,7 +5,7 @@ import initialRecipes from '../data/recipes.json';
 import initialCalcDb from '../data/calculatorDb.json';
 import { Machine, Item, IntermediateRecipe, Recipe, CalculatorProcess, CalculatorMaterial } from '../types';
 
-const STORAGE_KEYS = {
+export const STORAGE_KEYS = {
   MACHINES: 'snacktorio_machines_v1',
   ITEMS: 'snacktorio_items_v1',
   INTERMEDIATE: 'snacktorio_intermediate_v1',
@@ -38,6 +38,15 @@ class DataService {
 
   public loadAll() {
     this.revision++;
+    if (typeof localStorage === 'undefined') {
+      this.machines = initialMachines;
+      this.items = initialItems;
+      this.intermediate = initialIntermediate;
+      this.recipes = initialRecipes;
+      this.calcProcesses = initialCalcDb.processes;
+      this.calcMaterials = initialCalcDb.materials;
+      return;
+    }
     try {
       const m = localStorage.getItem(STORAGE_KEYS.MACHINES);
       if (m) {
@@ -166,28 +175,36 @@ class DataService {
   public async saveMachines(machines: Machine[]) {
     this.machines = machines;
     this.revision++;
-    localStorage.setItem(STORAGE_KEYS.MACHINES, JSON.stringify(machines));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEYS.MACHINES, JSON.stringify(machines));
+    }
     await this.tryLocalDiskSave({ machines });
   }
 
   public async saveItems(items: Item[]) {
     this.items = items;
     this.revision++;
-    localStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items));
+    }
     await this.tryLocalDiskSave({ items });
   }
 
   public async saveIntermediateRecipes(intermediate: IntermediateRecipe[]) {
     this.intermediate = intermediate;
     this.revision++;
-    localStorage.setItem(STORAGE_KEYS.INTERMEDIATE, JSON.stringify(intermediate));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEYS.INTERMEDIATE, JSON.stringify(intermediate));
+    }
     await this.tryLocalDiskSave({ intermediateRecipes: intermediate });
   }
 
   public async saveRecipes(recipes: Recipe[]) {
     this.recipes = recipes;
     this.revision++;
-    localStorage.setItem(STORAGE_KEYS.RECIPES, JSON.stringify(recipes));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEYS.RECIPES, JSON.stringify(recipes));
+    }
     await this.tryLocalDiskSave({ recipes });
   }
 
@@ -195,12 +212,17 @@ class DataService {
     this.calcProcesses = processes;
     this.calcMaterials = materials;
     this.revision++;
-    localStorage.setItem(STORAGE_KEYS.CALC_DB, JSON.stringify({ processes, materials }));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEYS.CALC_DB, JSON.stringify({ processes, materials }));
+    }
     await this.tryLocalDiskSave({ calculatorDb: { processes, materials } });
   }
 
   // Attempt to write directly to disk if running locally via Vite dev server
   public async tryLocalDiskSave(payload: Record<string, any>): Promise<boolean> {
+    if (!import.meta.env?.DEV) {
+      return false;
+    }
     try {
       const res = await fetch('/api/save-data', {
         method: 'POST',
@@ -242,11 +264,13 @@ class DataService {
         this.calcProcesses = data.calculatorDb.processes || [];
         this.calcMaterials = data.calculatorDb.materials || [];
       }
-      localStorage.setItem(STORAGE_KEYS.MACHINES, JSON.stringify(this.machines));
-      localStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(this.items));
-      localStorage.setItem(STORAGE_KEYS.INTERMEDIATE, JSON.stringify(this.intermediate));
-      localStorage.setItem(STORAGE_KEYS.RECIPES, JSON.stringify(this.recipes));
-      localStorage.setItem(STORAGE_KEYS.CALC_DB, JSON.stringify({ processes: this.calcProcesses, materials: this.calcMaterials }));
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(STORAGE_KEYS.MACHINES, JSON.stringify(this.machines));
+        localStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(this.items));
+        localStorage.setItem(STORAGE_KEYS.INTERMEDIATE, JSON.stringify(this.intermediate));
+        localStorage.setItem(STORAGE_KEYS.RECIPES, JSON.stringify(this.recipes));
+        localStorage.setItem(STORAGE_KEYS.CALC_DB, JSON.stringify({ processes: this.calcProcesses, materials: this.calcMaterials }));
+      }
       this.tryLocalDiskSave({
         machines: this.machines,
         items: this.items,
@@ -262,11 +286,13 @@ class DataService {
   }
 
   public resetToDefault() {
-    localStorage.removeItem(STORAGE_KEYS.MACHINES);
-    localStorage.removeItem(STORAGE_KEYS.ITEMS);
-    localStorage.removeItem(STORAGE_KEYS.INTERMEDIATE);
-    localStorage.removeItem(STORAGE_KEYS.RECIPES);
-    localStorage.removeItem(STORAGE_KEYS.CALC_DB);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEYS.MACHINES);
+      localStorage.removeItem(STORAGE_KEYS.ITEMS);
+      localStorage.removeItem(STORAGE_KEYS.INTERMEDIATE);
+      localStorage.removeItem(STORAGE_KEYS.RECIPES);
+      localStorage.removeItem(STORAGE_KEYS.CALC_DB);
+    }
     this.loadAll();
   }
 }

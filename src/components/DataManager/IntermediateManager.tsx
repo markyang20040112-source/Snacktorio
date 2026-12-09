@@ -25,7 +25,6 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [editingRecipe, setEditingRecipe] = useState<IntermediateRecipe | null>(null);
-  const [outputType, setOutputType] = useState<'solid' | 'liquid'>('solid');
   const [isNew, setIsNew] = useState(false);
 
   // 由資料推導所有流體名稱集合（環境流體 + 配方 fluidType + 液體產出機台 + items.isFluid）
@@ -163,15 +162,14 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
     r.inputs.some(inp => inp.name.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
+  const isFluidProduct = (name: string, machine: string): boolean => {
+    const clean = name.trim();
+    return machine === '攪拌機' || machine === '注入機' || (!!clean && fluidNames.has(clean) && !isNoneOrEnvFluid(clean));
+  };
+
   const handleEdit = (r: IntermediateRecipe) => {
     setEditingRecipe(JSON.parse(JSON.stringify(r)));
     setIsNew(false);
-    const config = deriveMachineFormConfig(r.machine, machines, intermediate, fluidNames);
-    if (r.machine === '攪拌機' || r.machine === '注入機' || r.notes?.includes('液態') || r.notes?.includes('醬汁')) {
-      setOutputType('liquid');
-    } else {
-      setOutputType(config.outputType);
-    }
   };
 
   const handleCreate = () => {
@@ -189,7 +187,6 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
       outputCount: config.outputCount,
       notes: ''
     });
-    setOutputType(config.outputType);
     setIsNew(true);
   };
 
@@ -204,7 +201,6 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
       cycleTime: config.cycleTime,
       outputCount: config.outputCount,
     });
-    setOutputType(config.outputType);
   };
 
   const handleDelete = (name: string) => {
@@ -236,6 +232,9 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
   const currentMachConfig = editingRecipe
     ? deriveMachineFormConfig(editingRecipe.machine, machines, intermediate, fluidNames)
     : null;
+  const editingIsFluid = editingRecipe
+    ? isFluidProduct(editingRecipe.name, editingRecipe.machine)
+    : false;
 
   return (
     <div className="space-y-4">
@@ -276,11 +275,11 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
-              {filtered.map((r, idx) => {
+              {filtered.map((r) => {
                 const rateNum = r.cycleTime > 0 ? r.outputCount / r.cycleTime : 0;
-                const isFluidProd = r.machine === '攪拌機' || r.machine === '注入機' || (fluidNames.has(r.name) && !isNoneOrEnvFluid(r.name));
+                const isFluidProd = isFluidProduct(r.name, r.machine);
                 return (
-                  <tr key={idx} className="hover:bg-slate-800/40 transition-colors">
+                  <tr key={r.name} className="hover:bg-slate-800/40 transition-colors">
                     <td className="py-3 px-4 font-bold text-slate-100 whitespace-nowrap">
                       <div className="flex items-center space-x-2">
                         <ItemIcon name={r.name} icon={r.icon} size="sm" />
@@ -368,19 +367,17 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-xs font-semibold text-slate-400">產物製品名稱</label>
                 <div className="flex items-center space-x-1.5 whitespace-nowrap">
-                  <span className="text-[11px] text-slate-500">型態:</span>
-                  <button
-                    type="button"
-                    onClick={() => setOutputType(outputType === 'liquid' ? 'solid' : 'liquid')}
-                    className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold border transition-colors ${
-                      outputType === 'liquid'
-                        ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40 hover:bg-cyan-500/25'
-                        : 'bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
+                  <span className="text-[11px] text-slate-500">判定型態:</span>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold border ${
+                      editingIsFluid
+                        ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40'
+                        : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
                     }`}
-                    title="點擊切換固態/液態"
+                    title="型態由「食材生化」的液體設定與配方流體引用自動判定，如需調整請至「食材生化」分頁編輯。"
                   >
-                    {outputType === 'liquid' ? '💧 液態醬汁' : '📦 固態原料'}
-                  </button>
+                    {editingIsFluid ? '💧 液態' : '📦 固態'}
+                  </span>
                 </div>
               </div>
               <input
@@ -554,7 +551,7 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">單次產量 ({outputType === 'liquid' ? 'fl' : '個'})</label>
+                <label className="block text-[11px] text-slate-400 mb-1">單次產量 ({editingIsFluid ? 'fl' : '個'})</label>
                 <input
                   type="number"
                   step="any"
@@ -567,7 +564,7 @@ export const IntermediateManager: React.FC<IntermediateManagerProps> = ({
               <div>
                 <label className="block text-[11px] text-amber-400 font-bold mb-1">折算速率 (=N/M)</label>
                 <div className="text-sm font-bold text-amber-300 font-mono py-1.5">
-                  {formatFractionOrDecimal(calculatedRate)} <span className="text-xs text-slate-400">{outputType === 'liquid' ? 'fl/s' : '/s'}</span>
+                  {formatFractionOrDecimal(calculatedRate)} <span className="text-xs text-slate-400">{editingIsFluid ? 'fl/s' : '/s'}</span>
                 </div>
               </div>
             </div>

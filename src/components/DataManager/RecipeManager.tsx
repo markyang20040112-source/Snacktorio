@@ -3,7 +3,6 @@ import { Recipe, Item, IntermediateRecipe } from '../../types';
 import { SearchableSelect, SelectOptionGroup } from '../Common/SearchableSelect';
 import { Plus, Edit2, Trash2, Search, X, Check } from 'lucide-react';
 import { ItemIcon } from '../Common/ItemIcon';
-import { sandboxBlueprintService } from '../../services/sandboxBlueprintService';
 
 interface RecipeManagerProps {
   recipes: Recipe[];
@@ -155,7 +154,7 @@ export const RecipeManager: React.FC<RecipeManagerProps> = ({
       sauces,
       otherFluids
     };
-  }, [intermediate, recipes]);
+  }, [intermediate, items, recipes]);
 
   // Memoized select groups for SearchableSelect
   const solidSelectGroups = useMemo<SelectOptionGroup[]>(() => {
@@ -343,13 +342,6 @@ export const RecipeManager: React.FC<RecipeManagerProps> = ({
       onSave(recipes.map(r => r.name === toSave.name ? toSave : r));
     }
 
-    // 自動為此食譜推導並生成完整沙盒產線專案
-    try {
-      sandboxBlueprintService.generateAndSaveRecipeBlueprint(toSave);
-    } catch (bpErr) {
-      console.warn('自動生成食譜藍圖時發生錯誤:', bpErr);
-    }
-
     setEditingRecipe(null);
   };
 
@@ -406,8 +398,8 @@ export const RecipeManager: React.FC<RecipeManagerProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
-              {filtered.map((r, idx) => (
-                <tr key={idx} className="hover:bg-slate-800/40 transition-colors">
+              {filtered.map((r) => (
+                <tr key={r.name} className="hover:bg-slate-800/40 transition-colors">
                   <td className="py-3 px-4 text-xs font-mono text-slate-400 whitespace-nowrap">
                     {r.island}
                   </td>
@@ -612,8 +604,9 @@ export const RecipeManager: React.FC<RecipeManagerProps> = ({
                         groups={rowGroups}
                         value={inp.name}
                         onChange={(val) => {
-                          const newInputs = [...editingRecipe.inputs];
-                          newInputs[idx].name = val;
+                          const newInputs = editingRecipe.inputs.map((item, i) =>
+                            i === idx ? { ...item, name: val } : item
+                          );
                           setEditingRecipe({ ...editingRecipe, inputs: newInputs });
                         }}
                         placeholder="請選擇食材..."

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Recipe, FeederStrategy } from '../../types';
 import { runParallelPlan, PlannedDish } from '../../core/parallelPlanner';
 import { SearchableSelect, SelectOptionGroup } from '../Common/SearchableSelect';
@@ -16,13 +16,19 @@ interface ParallelPlannerProps {
 export const ParallelPlanner: React.FC<ParallelPlannerProps> = ({ recipes }) => {
   const [powerMode, setPowerMode] = useState<'regular' | 'overclock'>('overclock');
   const [feederStrategy, setFeederStrategy] = useState<FeederStrategy>('dedicated');
-  const [plannedList, setPlannedList] = useState<PlannedDish[]>([
-    { id: '1', dishName: '鮮紅濃湯', rateMin: 12 },
+  const [plannedList, setPlannedList] = useState<PlannedDish[]>(() => [
+    { id: '1', dishName: recipes[0]?.name || '', rateMin: 12 },
   ]);
+
+  useEffect(() => {
+    if (recipes.length > 0 && plannedList.length === 1 && !plannedList[0].dishName) {
+      setPlannedList([{ ...plannedList[0], dishName: recipes[0].name }]);
+    }
+  }, [recipes, plannedList]);
 
   const addDish = () => {
     const remaining = recipes.find(r => !plannedList.some(p => p.dishName === r.name));
-    const nextDishName = remaining ? remaining.name : (recipes[0]?.name || '鮮紅濃湯');
+    const nextDishName = remaining ? remaining.name : (recipes[0]?.name || '');
     setPlannedList([...plannedList, { id: Date.now().toString(), dishName: nextDishName, rateMin: 12 }]);
   };
 

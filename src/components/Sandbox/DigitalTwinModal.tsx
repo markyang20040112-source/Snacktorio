@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   X, CheckCircle2, AlertTriangle, RefreshCw, Cpu, Activity,
   Boxes, GitMerge, ArrowRight, ShieldCheck, Bug
@@ -8,7 +8,6 @@ import {
   runBlueprintAudit,
   DigitalTwinReport
 } from '../../core/sandbox/digitalTwinAudit';
-import { dataService } from '../../services/dataService';
 import { Recipe } from '../../types';
 import { SandboxBlueprint } from '../../core/sandbox/sandboxTypes';
 
@@ -17,40 +16,58 @@ interface DigitalTwinModalProps {
   onClose: () => void;
   currentDishName?: string;
   currentBlueprint?: SandboxBlueprint;
+  recipes: Recipe[];
 }
 
 export const DigitalTwinModal: React.FC<DigitalTwinModalProps> = ({
   isOpen,
   onClose,
   currentDishName,
-  currentBlueprint
+  currentBlueprint,
+  recipes
 }) => {
   const [selectedDishName, setSelectedDishName] = useState<string>('');
   const [report, setReport] = useState<DigitalTwinReport | null>(null);
   const [isRunning, setIsRunning] = useState(false);
-  const [recipes, setRecipes] = useState<Recipe[]>([]);
+
+  const latestPropsRef = useRef({ currentDishName, currentBlueprint, recipes });
+  latestPropsRef.current = { currentDishName, currentBlueprint, recipes };
+  const auditTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearAuditTimer = () => {
+    if (auditTimerRef.current) {
+      clearTimeout(auditTimerRef.current);
+      auditTimerRef.current = null;
+    }
+  };
 
   useEffect(() => {
-    if (isOpen) {
-      const allRecipes = dataService.getRecipes();
-      setRecipes(allRecipes);
-      const targetDish = (currentDishName && allRecipes.some(r => r.name === currentDishName))
-        ? currentDishName
-        : (allRecipes[0]?.name || '');
-      setSelectedDishName(targetDish);
-
-      if (currentBlueprint && currentBlueprint.nodes.length > 0) {
-        runAuditForBlueprint(currentBlueprint, allRecipes);
-      } else if (targetDish) {
-        runAuditForDish(targetDish, allRecipes);
-      }
+    if (!isOpen) {
+      clearAuditTimer();
+      return;
     }
-  }, [isOpen, currentDishName, currentBlueprint]);
+
+    const { currentDishName: dish, currentBlueprint: bp, recipes: allRecipes } = latestPropsRef.current;
+    const targetDish = (dish && allRecipes.some(r => r.name === dish))
+      ? dish
+      : (allRecipes[0]?.name || '');
+    setSelectedDishName(targetDish);
+
+    if (bp && bp.nodes.length > 0) {
+      runAuditForBlueprint(bp, allRecipes);
+    } else if (targetDish) {
+      runAuditForDish(targetDish, allRecipes);
+    }
+
+    return () => clearAuditTimer();
+  }, [isOpen]);
 
   const runAuditForBlueprint = (bp: SandboxBlueprint, allRecipes?: Recipe[]) => {
+    clearAuditTimer();
     setIsRunning(true);
-    const recs = allRecipes || recipes;
-    setTimeout(() => {
+    const recs = allRecipes || latestPropsRef.current.recipes;
+    auditTimerRef.current = setTimeout(() => {
+      auditTimerRef.current = null;
       try {
         const rep = runBlueprintAudit(bp, { recipes: recs });
         setReport(rep);
@@ -64,9 +81,11 @@ export const DigitalTwinModal: React.FC<DigitalTwinModalProps> = ({
 
   // 體檢為重度同步運算：先讓 isRunning 載入狀態繪製，再於下一個 macrotask 執行
   const runAuditForDish = (dishName: string, allRecipes?: Recipe[]) => {
+    clearAuditTimer();
     setIsRunning(true);
-    const recs = allRecipes || recipes;
-    setTimeout(() => {
+    const recs = allRecipes || latestPropsRef.current.recipes;
+    auditTimerRef.current = setTimeout(() => {
+      auditTimerRef.current = null;
       try {
         const rep = runDigitalTwinVerification(dishName, { recipes: recs });
         setReport(rep);

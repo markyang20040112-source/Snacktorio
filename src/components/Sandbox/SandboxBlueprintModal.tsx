@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { SandboxBlueprint, SandboxNodeData, SandboxConnection, SandboxPlanConfig } from '../../core/sandbox/sandboxTypes';
 import { sandboxBlueprintService } from '../../services/sandboxBlueprintService';
+import { loadSyncConfig, saveSyncConfig, clearSyncConfig, DEFAULT_SYNC_CONFIG } from '../../services/syncConfigStore';
 import { SyncConfig } from '../../types';
 import {
   FolderKanban,
@@ -67,12 +68,8 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncStatus, setSyncStatus] = useState<{ success: boolean; message: string } | null>(null);
   const [showGitConfig, setShowGitConfig] = useState(false);
-  const [gitConfig, setGitConfig] = useState<SyncConfig>({
-    githubToken: '',
-    repoOwner: 'markyang20040112-source',
-    repoName: 'Snacktorio',
-    branch: 'main'
-  });
+  const [rememberDevice, setRememberDevice] = useState(false);
+  const [gitConfig, setGitConfig] = useState<SyncConfig>(() => ({ ...DEFAULT_SYNC_CONFIG }));
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -84,10 +81,9 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       refreshList();
-      const savedConfig = localStorage.getItem('snacktorio_sync_config_v1');
-      if (savedConfig) {
-        try { setGitConfig(JSON.parse(savedConfig)); } catch {}
-      }
+      const loaded = loadSyncConfig();
+      setGitConfig(loaded.config);
+      setRememberDevice(loaded.rememberDevice);
     }
   }, [isOpen]);
 
@@ -202,7 +198,7 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
     setIsSyncing(true);
     setSyncStatus(null);
     try {
-      localStorage.setItem('snacktorio_sync_config_v1', JSON.stringify(gitConfig));
+      saveSyncConfig(gitConfig, rememberDevice);
       const res = await sandboxBlueprintService.syncToGitHub(gitConfig);
       setSyncStatus(res);
       if (res.success) {
@@ -382,23 +378,23 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
                 <span>GitHub 跨裝置同步授權設定</span>
               </span>
               <a 
-                href="https://github.com/settings/tokens" 
+                href="https://github.com/settings/personal-access-tokens/new" 
                 target="_blank" 
                 rel="noreferrer" 
                 className="text-[11px] text-cyan-400 hover:underline flex items-center space-x-0.5"
               >
-                <span>取得 GitHub Token</span>
+                <span>建立 Fine-grained Token</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
               <div className="md:col-span-2">
-                <label className="text-[10px] text-slate-400">Personal Access Token (需 repo 權限):</label>
+                <label className="text-[10px] text-slate-400">Fine-grained PAT (限單一倉庫 Contents: Read & write + 到期日):</label>
                 <input
                   type="password"
                   value={gitConfig.githubToken}
                   onChange={(e) => setGitConfig({ ...gitConfig, githubToken: e.target.value })}
-                  placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+                  placeholder="github_pat_... 或 ghp_..."
                   className="w-full mt-0.5 px-2.5 py-1.5 bg-[#050b0e] border border-slate-800 rounded-xl text-xs font-mono text-purple-200 focus:outline-none focus:border-purple-500"
                 />
               </div>
@@ -429,17 +425,39 @@ export const SandboxBlueprintModal: React.FC<SandboxBlueprintModalProps> = ({
                 </div>
               </div>
             </div>
-            <div className="flex justify-end pt-1">
-              <button
-                onClick={() => {
-                  localStorage.setItem('snacktorio_sync_config_v1', JSON.stringify(gitConfig));
-                  setShowGitConfig(false);
-                  alert('✅ GitHub 同步設定已儲存！');
-                }}
-                className="px-3 py-1 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-xl text-xs transition-colors"
-              >
-                儲存設定
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <label className="flex items-center space-x-1.5 text-[11px] text-slate-400 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberDevice}
+                  onChange={(e) => setRememberDevice(e.target.checked)}
+                  className="w-3.5 h-3.5 rounded bg-[#050b0e] border-slate-700 text-purple-500"
+                />
+                <span>記住此裝置（未勾選僅本分頁保留）</span>
+              </label>
+              <div className="flex items-center space-x-2">
+                <button
+                  onClick={() => {
+                    clearSyncConfig();
+                    setGitConfig({ ...DEFAULT_SYNC_CONFIG });
+                    setRememberDevice(false);
+                    alert('🗑️ 已清除 GitHub Token 與同步設定。');
+                  }}
+                  className="px-2.5 py-1 bg-slate-900 hover:bg-rose-950/50 text-slate-400 hover:text-rose-300 border border-slate-800 rounded-xl text-xs transition-colors"
+                >
+                  清除金鑰
+                </button>
+                <button
+                  onClick={() => {
+                    saveSyncConfig(gitConfig, rememberDevice);
+                    setShowGitConfig(false);
+                    alert('✅ GitHub 同步設定已儲存！');
+                  }}
+                  className="px-3 py-1 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-xl text-xs transition-colors"
+                >
+                  儲存設定
+                </button>
+              </div>
             </div>
           </div>
         )}
