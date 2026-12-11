@@ -86,7 +86,8 @@ jobs:
             BRANCH="community-data/${TRACKING_ID}"
             git checkout -b "$BRANCH"
             git add src/data public/icons
-            git commit -m "chore(data): review proposal ${TRACKING_ID} by ${SUBMITTER}"
+            # Step 6 已執行過 npm run check；needs-review 分支允許帶有資料錯誤的提案先建立 PR 供維護者檢視
+            git commit --no-verify -m "chore(data): review proposal ${TRACKING_ID} by ${SUBMITTER}"
             git push -u origin "$BRANCH"
 
             if [ "$GATE_OUTCOME" != "success" ] && [ -f "$PR_BODY_PATH" ]; then
