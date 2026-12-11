@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📊 更新或新增食材／機器資料（免登入、符合規範自動上線）
+    url: https://markyang20040112-source.github.io/Snacktorio/
+    about: 請直接於網站的「資料工作台」修改並驗算後點擊「提交至官方資料庫」，免手動編輯 JSON！
+  - name: 🤝 申請成為本倉庫協作者（私密 Email 通道）
+    url: https://markyang20040112-source.github.io/Snacktorio/
+    about: 請點擊網站頂部右上角「協作者申請」填寫正式申請表與切結條款，系統會私密寄給維護者。

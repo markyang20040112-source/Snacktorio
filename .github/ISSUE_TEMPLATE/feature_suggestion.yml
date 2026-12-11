@@ -1,0 +1,35 @@
+name: ✨ 優化建議
+description: 針對現有功能提出操作流程、介面排版或體驗改進建議
+title: "[優化] "
+labels: ["enhancement", "user-report"]
+body:
+  - type: dropdown
+    id: module
+    attributes:
+      label: 目標模組
+      options:
+        - 自由沙盒
+        - 產線計算機
+        - 資料工作台
+        - 介面與其他
+    validations:
+      required: true
+  - type: textarea
+    id: pain_point
+    attributes:
+      label: 目前痛點 / 不便之處（至少 15 字）
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: 具體建議改法（至少 15 字）
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: 參考截圖 / 示意影片（選填）
+      description: 可直接拖曳圖片至此上傳，或貼上 Google Drive 共享連結（設為「知道連結的任何人皆可檢視」）。
+    validations:
+      required: false

@@ -1,0 +1,50 @@
+name: 🐛 Bug 缺陷回報
+description: 回報網站計算錯誤、沙盒異常、跑版或操作無反應等問題
+title: "[Bug] "
+labels: ["bug", "user-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感謝回報！請詳細填寫以下欄位，以利快速定位並修復問題。
+  - type: dropdown
+    id: module
+    attributes:
+      label: 發生模組
+      options:
+        - 自由沙盒
+        - 產線計算機
+        - 資料工作台
+        - 介面與其他
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 重現步驟（至少 15 字）
+      description: 請條列觸發此問題的操作順序
+      placeholder: |
+        1. 切換到某個分頁
+        2. 選取目標並操作特定按鈕
+        3. 觀察畫面出現什麼錯誤
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 預期結果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 實際結果
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: 截圖 / 操作影片（選填）
+      description: 可直接將圖片／短片拖曳到此輸入框上傳，或貼上 Google Drive 共享連結（權限設為「知道連結的任何人皆可檢視」）／YouTube 影片連結。
+    validations:
+      required: false

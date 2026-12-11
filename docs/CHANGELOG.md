@@ -3,6 +3,21 @@
 > 本檔案收錄自 `PROJECT_STATUS.md` 移出之完整歷史決策紀錄（原文逐字保留，未做任何改寫）。
 > 最新條目置於最上方；新的詳細紀錄請追加於「最新紀錄」區塊頂端，`PROJECT_STATUS.md` 僅保留精簡摘要。
 
+* **2026-12-11｜社群回饋三通道、一般用戶資料高自動化更新、神祕後門與初次使用者導覽系統實裝**：
+  - **純邏輯規範與高自動化資料提案核心 (`src/core/`)**：
+    1. 新增 `src/core/communitySchemas.ts`：實作 Bug／優化建議／想法點子三類 Issue 規範驗證（標題 6–80 字、模組必選、最低字數門檻、多行 `https://` 截圖／影片連結與 Google Drive 引導）及協作者申請規範驗證（GitHub 帳號、Email、協助方向、自介／投入字數、三條切結全勾與 HTML 轉義）。
+    2. 新增 `src/core/dataProposal.ts`：實作 `buildDataProposalPatch`（4 表差異提取與 `intermediateRecipes` 同名多做法複合鍵精確比對，自訂 base64 圖片自動抽離至 `customIcons` 並嚴格排除終端料理）、`applyDataProposalPatch` 與 `evaluateProposalPolicy`（**高自動化分流**：1–10 筆純新增／修改無刪無新圖且通過 `dataLint` ➔ 🟢 `auto-merge`；含刪除、>10 筆無筆數上限、附自訂圖示或有新 lint/錯字警示 ➔ 🟡 `needs-review`；僅 0 異動／空白／重複名稱 ➔ 🔴 `blocked`；超過 55 KB 傳輸上限另提供下載 JSON 引導）。
+  - **服務層與介面改造 (`src/services/`, `src/components/`)**：
+    1. 新增 `src/services/communityRelay.ts` 與 `src/services/onboardingStore.ts`，並於 `dataService.ts` 新增唯讀 `getBundledDataset()`。
+    2. `Header.tsx` 移除原 `GitHub 同步`，改為「同一個大框，各自一個小框」的三按鈕群組（`問題回報`、`資料更新`、`協作者申請`），對應 `CommunityHub.tsx`、`IssueFeedbackForm.tsx`、`DataContributionGuide.tsx`、`CollaboratorForm.tsx` 及 `TurnstileWidget.tsx`（`React.lazy` 拆包）。
+    3. `DataManager.tsx` 與 `DataProposalModal.tsx` 實作本機草稿差異偵測橫幅與「事前規範標示 ➔ 送出前即時燈號預告 ➔ 送出後狀態回饋」三階段流程。
+    4. 原 `GitHub 同步` 更名為 `🔒 神祕後門` 收納於頁尾右下角，`SyncSettings.tsx` 加入警示門禁（需輸入密碼 `Snacktorio`，以 `hashString64` 雜湊比對並存於 `sessionStorage` 關閉分頁即重鎖）。
+    5. 新增 `OnboardingTour.tsx`：首次造訪自動觸發 5 步聚光燈介紹導覽（遇 `DataConflictModal` 自動避讓，並於頁首與頁尾提供隨時重播入口）。
+  - **Cloudflare Worker 中繼與 GitHub 自動化 (`worker/`, `.github/`, `scripts/community/`)**：
+    1. 新增獨立 `worker/`（`/api/issue`、`/api/collaborator`、`/api/data-proposal`、`/api/health`），含 CORS 白名單、Honeypot、IP 速率限制、選用 Turnstile 驗票、最小權限 PAT（僅 `Issues: Write` + `Actions: Write`）與 Resend / Web3Forms 私密寄信，附 5 分鐘設定指南 `worker/README.md`。
+    2. 新增 `.github/ISSUE_TEMPLATE/`（`config.yml` 關閉空白 Issue + 三類表單範本）、`scripts/community/applyDataProposal.ts`（含 PNG 魔數與 ≤32 KB 檢核轉存）與 `.github/workflows/community-data-update.yml`（序列排隊套用 + `npm run check` ➔ 🟢 自動合併推 `main` 並透過 `workflow_call` 觸發 `deploy.yml` 上線；🟡 自動開立 `needs-review` PR）。
+  - **驗收**：`tests/community.test.ts` 新增 13 項單元測試（全數 45/45 通過）、`npm run check`（`tsc`、`tsconfig.scripts.json`、資料 lint、程式守門與 1,386 指紋 0 變更）及 `npm run build` 全數通過。
+
 * **2026-12-09｜專案整改 Phase 6B：統一單一配方樹引擎全線接管、退役 `calculatorDb.json` 與消除 76 處硬編碼名稱（42/42 數位雙生全過）**：
   - **核心資料庫核實修正（經玩家同意）**：修正 `intermediateRecipes.json` `蒜泥蛋醬` 機台為 `攪拌機`、補登錄 `生義大利麵`（`擠出機`，`義大利麵團×1`，4s 產 1）、補齊 `麵糊` `蜘蛛蛋版`／`蛇蛋版`（共 68 筆），並為 `recipes.json` 克洛維娜 5 道料理（`咒語餃子`、`殺戮芝士麵`、`暴徒烤麵包`、`恐懼炸芝士`、`骨味炸米團`）補上預設 `sourceOverrides`。
   - **統一單一配方樹引擎與顯式資料流 (`src/core/solver/`)**：

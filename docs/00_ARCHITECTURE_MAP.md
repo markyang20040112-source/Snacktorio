@@ -40,6 +40,8 @@ flowchart TB
 | `src/core/dataLint.ts` | 純 TS 資料完整性與錯字檢查（供 CLI `npm run check` 與網頁工作台共用） |
 | `src/core/dataHash.ts` | 純 TS 資料集 64-bit 雜湊與表單差異比對（供偵測本機草稿與雲端新版衝突） |
 | `src/core/referenceGuard.ts` | 純 TS 全庫引用檢查 (`findEntityReferences`) 與一鍵級聯安全改名 (`renameEntityCascade`) |
+| `src/core/communitySchemas.ts` | Issue 三類規範驗證與 Markdown 格式化、協作者申請規範驗證與 HTML 郵件格式化（零 React 依賴） |
+| `src/core/dataProposal.ts` | 資料工作台差異提取 (`buildDataProposalPatch`)、高自動化分流決策 (`evaluateProposalPolicy`) 與增量套用 (`applyDataProposalPatch`) |
 | `src/core/solver/index.ts` | 單料理平衡解算入口 (`calculateSingleDish`) 與 `assembleResult` |
 | `src/core/solver/processIdentity.ts` | 工序名稱顯式元數據／備援反推 (`matchMaterial`)，完全資料驅動無硬編碼 |
 | `src/core/solver/recipeTree.ts` | 統一單一配方樹引擎 (`buildUnifiedRecipeTree`)，含 `Q-Data-2` 熟成鏈追蹤與 `explicitInputs` |
@@ -73,13 +75,17 @@ flowchart TB
 | `src/services/builtInBlueprints.ts` | 官方料理藍圖執行期生成與去重 |
 | `src/services/sandboxStorage.ts` | 沙盒畫布單一版本化 `v2` 原子存檔、舊四鍵自動遷移與失效連線清理 (`sanitizeSandboxConnections`) |
 | `src/services/sandboxBlueprintService.ts` | 沙盒使用者自建專案庫存取 |
+| `src/services/communityRelay.ts` | Cloudflare Worker 免登入中繼站 API 呼叫（Issue／資料提案／協作者申請）與未設定中繼時之備援工具 |
+| `src/services/onboardingStore.ts` | 初次使用者導覽完成紀錄（`localStorage`）與神祕後門密碼雜湊驗證／工作階段鎖定（`sessionStorage`） |
 
 ### 4. 純介面與互動層 (`src/components/` & `src/utils/`)
 | 路徑 | 職責 |
 |---|---|
 | `src/components/Sandbox/` | `SandboxSimulator`（畫布狀態與互動）、`sandboxNodeFactory`、`sandboxConnectionRules`、`useSandboxHistory`、`useSandboxClipboard`、`useSandboxAutoPan`、`useSandboxHover`、`SandboxNode`、各種彈窗與面板 |
 | `src/components/ParallelPlanner/` | 產線平衡計算機 UI（`ParallelPlanner` + `DishBreakdownPanel` + 各分區面板） |
-| `src/components/DataManager/` | 資料工作台：`RecipeManager`、`IntermediateManager`（搭配 `machineFormConfig`、`EntityModal`、`InputRowsEditor`）、`ItemManager`、`MachineManager`、`SyncSettings` |
+| `src/components/DataManager/` | 資料工作台：`RecipeManager`、`IntermediateManager`（搭配 `machineFormConfig`、`EntityModal`、`InputRowsEditor`）、`ItemManager`、`MachineManager`、`DataProposalModal`、`SyncSettings`（含神祕後門密碼門禁） |
+| `src/components/Community/` | `CommunityHub`（問題回報／資料更新／協作者申請三小框）、`IssueFeedbackForm`、`DataContributionGuide`、`CollaboratorForm`、`TurnstileWidget` |
+| `src/components/Onboarding/` | `OnboardingTour`（首次造訪 5 步互動式聚光燈導覽） |
 | `src/components/Common/` | 共用 UI：`FeedbackProvider`（`<Toast>` + `<ConfirmDialog>`）、`ErrorBoundary`、`DataConflictModal`、`SearchableSelect`、`ItemIcon`、`IconUploader`、`DynamicBackground` |
 | `src/utils/` | 前端輔助工具：`iconHelper.ts`、`imageBeautifier.ts`、`machineBadge.ts` |
 

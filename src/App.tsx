@@ -1,13 +1,24 @@
-import React, { Suspense, lazy, useState } from 'react';
-import { Header } from './components/Header';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
+import { AppTab, CommunitySection, Header } from './components/Header';
 import { SandboxSimulator } from './components/Sandbox/SandboxSimulator';
 import { dataService } from './services/dataService';
 import { useAppData } from './services/useAppData';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, Lock, HelpCircle } from 'lucide-react';
 import { DynamicBackground } from './components/Common/DynamicBackground';
 import { DataConflictModal } from './components/Common/DataConflictModal';
 import { ErrorBoundary } from './components/Common/ErrorBoundary';
 import { useFeedback } from './components/Common/FeedbackProvider';
+import {
+  buildDataProposalPatch,
+  evaluateProposalPolicy,
+  LINT_PLACEHOLDERS_DEFAULT,
+} from './core/dataProposal';
+import {
+  hasCompletedOnboarding,
+  markOnboardingCompleted,
+} from './services/onboardingStore';
+import { OnboardingTour } from './components/Onboarding/OnboardingTour';
+import { GITHUB_REPO_URL } from './services/communityRelay';
 
 const ParallelPlanner = lazy(() =>
   import('./components/ParallelPlanner/ParallelPlanner').then(m => ({ default: m.ParallelPlanner }))
@@ -18,6 +29,9 @@ const DataManager = lazy(() =>
 const SyncSettings = lazy(() =>
   import('./components/DataManager/SyncSettings').then(m => ({ default: m.SyncSettings }))
 );
+const CommunityHub = lazy(() =>
+  import('./components/Community/CommunityHub').then(m => ({ default: m.CommunityHub }))
+);
 
 const TabLoadingFallback: React.FC = () => (
   <div className="flex items-center justify-center py-20 text-xs text-slate-400 font-mono">
@@ -26,9 +40,47 @@ const TabLoadingFallback: React.FC = () => (
 );
 
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'sandbox' | 'calculator' | 'data' | 'sync'>('sandbox');
+  const [activeTab, setActiveTab] = useState<AppTab>('sandbox');
+  const [communitySection, setCommunitySection] = useState<CommunitySection>('issue');
+  const [autoOpenProposalSignal, setAutoOpenProposalSignal] = useState(0);
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => !hasCompletedOnboarding());
+
   const { machines, items, intermediate, recipes, versionConflict } = useAppData();
   const { toast } = useFeedback();
+
+  const bundledDataset = useMemo(() => dataService.getBundledDataset(), []);
+  const localDataset = useMemo(
+    () => ({
+      machines,
+      items,
+      intermediateRecipes: intermediate,
+      recipes,
+    }),
+    [machines, items, intermediate, recipes]
+  );
+
+  const proposalPatch = useMemo(
+    () => buildDataProposalPatch(localDataset, bundledDataset),
+    [localDataset, bundledDataset]
+  );
+
+  const proposalEvaluation = useMemo(
+    () =>
+      evaluateProposalPolicy(proposalPatch, bundledDataset, {
+        placeholders: LINT_PLACEHOLDERS_DEFAULT,
+      }),
+    [proposalPatch, bundledDataset]
+  );
+
+  const handleSelectCommunitySection = (section: CommunitySection) => {
+    setCommunitySection(section);
+    setActiveTab('community');
+  };
+
+  const handleCloseOnboarding = () => {
+    markOnboardingCompleted();
+    setShowOnboarding(false);
+  };
 
   const handleExportConflictBackup = () => {
     const jsonStr = dataService.exportAllData();
@@ -51,11 +103,21 @@ export const App: React.FC = () => {
         <Header
           activeTab={activeTab}
           setActiveTab={setActiveTab}
+          communitySection={communitySection}
+          onSelectCommunitySection={handleSelectCommunitySection}
           dishesCount={recipes.length}
           machinesCount={machines.length}
+          pendingProposalCount={proposalPatch.stats.totalChanges}
+          onStartTour={() => setShowOnboarding(true)}
         />
 
-        <main className={`flex-1 w-full mx-auto ${activeTab === 'sandbox' ? 'max-w-[1800px] px-2 sm:px-4 py-4' : 'max-w-7xl px-4 sm:px-6 lg:px-8 py-8'}`}>
+        <main
+          className={`flex-1 w-full mx-auto ${
+            activeTab === 'sandbox'
+              ? 'max-w-[1800px] px-2 sm:px-4 py-4'
+              : 'max-w-7xl px-4 sm:px-6 lg:px-8 py-8'
+          }`}
+        >
           {activeTab === 'sandbox' && (
             <ErrorBoundary key="sandbox" tabName="沙盒模擬器">
               <SandboxSimulator
@@ -88,15 +150,37 @@ export const App: React.FC = () => {
                   items={items}
                   intermediate={intermediate}
                   recipes={recipes}
+                  autoOpenProposalSignal={autoOpenProposalSignal}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          )}
+
+          {activeTab === 'community' && (
+            <ErrorBoundary key="community" tabName="問題回報與資料協作">
+              <Suspense fallback={<TabLoadingFallback />}>
+                <CommunityHub
+                  section={communitySection}
+                  onChangeSection={setCommunitySection}
+                  patch={proposalPatch}
+                  evaluation={proposalEvaluation}
+                  onGoToDataWorkbench={() => setActiveTab('data')}
+                  onGoToDataAndSubmit={() => {
+                    setActiveTab('data');
+                    setAutoOpenProposalSignal(s => s + 1);
+                  }}
                 />
               </Suspense>
             </ErrorBoundary>
           )}
 
           {activeTab === 'sync' && (
-            <ErrorBoundary key="sync" tabName="雲端同步">
+            <ErrorBoundary key="sync" tabName="神祕後門">
               <Suspense fallback={<TabLoadingFallback />}>
-                <SyncSettings />
+                <SyncSettings
+                  onNavigateToData={() => setActiveTab('data')}
+                  onNavigateToCollaborator={() => handleSelectCommunitySection('collaborator')}
+                />
               </Suspense>
             </ErrorBoundary>
           )}
@@ -117,7 +201,7 @@ export const App: React.FC = () => {
                 <span>《異食工廠》(Snacktorio) 自動化產線平衡計算與資料管理系統</span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-slate-400">
+              <div className="flex flex-wrap items-center justify-center md:justify-end gap-x-3.5 gap-y-2 text-slate-400">
                 <a
                   href="https://store.steampowered.com/app/1902940/Snacktorio/"
                   target="_blank"
@@ -128,13 +212,37 @@ export const App: React.FC = () => {
                   <ExternalLink className="w-3 h-3" />
                 </a>
                 <span className="text-slate-600">·</span>
-                <span>純文字資料驅動</span>
+                <a
+                  href={GITHUB_REPO_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-cyan-300 transition-colors flex items-center space-x-1 text-slate-300"
+                >
+                  <span>GitHub 倉庫</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
                 <span className="text-slate-600">·</span>
-                <span>無界展開物理引擎</span>
+                <button
+                  type="button"
+                  onClick={() => setShowOnboarding(true)}
+                  className="hover:text-amber-300 transition-colors inline-flex items-center space-x-1 text-slate-300"
+                >
+                  <HelpCircle className="w-3.5 h-3.5 text-amber-400" />
+                  <span>新手導覽</span>
+                </button>
                 <span className="text-slate-600">·</span>
                 <span className="text-amber-400 font-mono font-bold bg-[#14232a] px-2 py-0.5 rounded border border-amber-500/20">
                   v1.0.0
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('sync')}
+                  className="inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-[#0f191f] hover:bg-[#172630] text-slate-500 hover:text-rose-300 border border-[#1d303a] transition-colors"
+                  title="僅限倉庫作者與授權協作者使用，非授權用戶請勿進入"
+                >
+                  <Lock className="w-3 h-3" />
+                  <span>神祕後門</span>
+                </button>
               </div>
             </div>
           </div>
@@ -155,6 +263,8 @@ export const App: React.FC = () => {
           onExportBackup={handleExportConflictBackup}
         />
       )}
+
+      <OnboardingTour open={showOnboarding && !versionConflict} onClose={handleCloseOnboarding} />
     </div>
   );
 };

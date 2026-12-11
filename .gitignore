@@ -30,3 +30,8 @@ scratch/
 
 # Regression snapshot outputs (generated, large)
 *.snapshot.json
+
+
+# Cloudflare Wrangler local cache
+.wrangler/
+worker/.wrangler/

@@ -1,0 +1,119 @@
+name: Community Data Update
+
+on:
+  workflow_dispatch:
+    inputs:
+      tracking_id:
+        description: Unique tracking ID for this community data proposal
+        required: true
+        type: string
+      payload_b64:
+        description: Base64-encoded UTF-8 JSON DataProposalPatch
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: community-data-update
+  cancel-in-progress: false
+
+jobs:
+  apply-and-validate:
+    runs-on: ubuntu-latest
+    outputs:
+      auto_merged: ${{ steps.route.outputs.auto_merged }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Apply Community Data Proposal
+        id: apply
+        env:
+          TRACKING_ID: ${{ inputs.tracking_id }}
+          PROPOSAL_PAYLOAD_B64: ${{ inputs.payload_b64 }}
+        run: npx tsx scripts/community/applyDataProposal.ts
+
+      - name: Run Quality Gate
+        id: gate
+        continue-on-error: true
+        run: npm run check
+
+      - name: Route Auto-Merge or Needs-Review PR
+        id: route
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DECISION: ${{ steps.apply.outputs.decision }}
+          SUBMITTER: ${{ steps.apply.outputs.submitter }}
+          SUMMARY: ${{ steps.apply.outputs.summary }}
+          TRACKING_ID: ${{ inputs.tracking_id }}
+          PR_BODY_PATH: ${{ steps.apply.outputs.pr_body_path }}
+          GATE_OUTCOME: ${{ steps.gate.outcome }}
+        run: |
+          git config user.name "Snacktorio Community Bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if [ -z "$(git status --porcelain src/data public/icons)" ]; then
+            rm -f "$PR_BODY_PATH" || true
+            echo "No effective changes in src/data or public/icons."
+            echo "auto_merged=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "$DECISION" = "auto-merge" ] && [ "$GATE_OUTCOME" = "success" ]; then
+            rm -f "$PR_BODY_PATH" || true
+            git add src/data public/icons
+            git commit -m "feat(data): ${SUMMARY} (by ${SUBMITTER}) [${TRACKING_ID}]"
+            git push origin HEAD:main
+            echo "auto_merged=true" >> "$GITHUB_OUTPUT"
+          else
+            BRANCH="community-data/${TRACKING_ID}"
+            git checkout -b "$BRANCH"
+            git add src/data public/icons
+            git commit -m "chore(data): review proposal ${TRACKING_ID} by ${SUBMITTER}"
+            git push -u origin "$BRANCH"
+
+            if [ "$GATE_OUTCOME" != "success" ] && [ -f "$PR_BODY_PATH" ]; then
+              printf '\n> ⚠️ **注意**：`npm run check` 在套用此提案後未通過，已自動轉為人工審核 PR，請維護者檢視修正後再合併。\n' >> "$PR_BODY_PATH"
+            fi
+
+            if [ -f "$PR_BODY_PATH" ]; then
+              gh pr create \
+                --base main \
+                --head "$BRANCH" \
+                --title "📊 [社群資料提案] ${SUMMARY} (${SUBMITTER})" \
+                --body-file "$PR_BODY_PATH"
+              rm -f "$PR_BODY_PATH" || true
+            else
+              gh pr create \
+                --base main \
+                --head "$BRANCH" \
+                --title "📊 [社群資料提案] ${SUMMARY} (${SUBMITTER})" \
+                --body "追蹤編號：\`${TRACKING_ID}\`（品質檢查：\`${GATE_OUTCOME}\`）"
+            fi
+            echo "auto_merged=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy-after-auto-merge:
+    needs: apply-and-validate
+    if: needs.apply-and-validate.outputs.auto_merged == 'true'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      ref: main
+    secrets: inherit

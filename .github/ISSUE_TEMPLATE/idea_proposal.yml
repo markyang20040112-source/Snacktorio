@@ -1,0 +1,39 @@
+name: 💡 想法點子
+description: 提出全新功能構想、新工具或長期發展方向
+title: "[點子] "
+labels: ["idea", "user-report"]
+body:
+  - type: dropdown
+    id: module
+    attributes:
+      label: 相關模組
+      options:
+        - 自由沙盒
+        - 產線計算機
+        - 資料工作台
+        - 介面與其他
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 功能構想與使用情境（至少 20 字）
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 期待程度
+      options:
+        - 高（非常希望實裝）
+        - 中（有空納入排程）
+        - 低（靈感參考）
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: 參考截圖 / 概念草圖或影片（選填）
+      description: 可直接拖曳圖片至此上傳，或貼上 Google Drive 共享連結（設為「知道連結的任何人皆可檢視」）。
+    validations:
+      required: false

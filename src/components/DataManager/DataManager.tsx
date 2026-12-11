@@ -1,19 +1,22 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Machine, Item, IntermediateRecipe, Recipe } from '../../types';
 import { MachineManager } from './MachineManager';
 import { ItemManager } from './ItemManager';
 import { IntermediateManager } from './IntermediateManager';
 import { RecipeManager } from './RecipeManager';
-import { Download, Upload, RotateCcw, CheckCircle, AlertTriangle, X } from 'lucide-react';
+import { Download, Upload, RotateCcw, CheckCircle, AlertTriangle, X, Rocket } from 'lucide-react';
 import { dataService, SaveResult } from '../../services/dataService';
 import { findEntityReferences, EntityKind } from '../../core/referenceGuard';
 import { useFeedback } from '../Common/FeedbackProvider';
+import { buildDataProposalPatch } from '../../core/dataProposal';
+import { DataProposalModal } from './DataProposalModal';
 
 interface DataManagerProps {
   machines: Machine[];
   items: Item[];
   intermediate: IntermediateRecipe[];
   recipes: Recipe[];
+  autoOpenProposalSignal?: number;
 }
 
 export const DataManager: React.FC<DataManagerProps> = ({
@@ -21,12 +24,36 @@ export const DataManager: React.FC<DataManagerProps> = ({
   items,
   intermediate,
   recipes,
+  autoOpenProposalSignal = 0,
 }) => {
   const [subTab, setSubTab] = useState<'machines' | 'items' | 'intermediate' | 'recipes'>('recipes');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lintWarnings, setLintWarnings] = useState<string[]>([]);
+  const [showProposalModal, setShowProposalModal] = useState(false);
   const { toast, confirm } = useFeedback();
+
+  const bundledDataset = useMemo(() => dataService.getBundledDataset(), []);
+  const localDataset = useMemo(
+    () => ({
+      machines,
+      items,
+      intermediateRecipes: intermediate,
+      recipes,
+    }),
+    [machines, items, intermediate, recipes]
+  );
+
+  const proposalSummary = useMemo(
+    () => buildDataProposalPatch(localDataset, bundledDataset).stats,
+    [localDataset, bundledDataset]
+  );
+
+  useEffect(() => {
+    if (autoOpenProposalSignal > 0 && proposalSummary.totalChanges > 0) {
+      setShowProposalModal(true);
+    }
+  }, [autoOpenProposalSignal, proposalSummary.totalChanges]);
 
   const showStatus = (msg: string) => {
     setErrorMessage(null);
@@ -230,6 +257,31 @@ export const DataManager: React.FC<DataManagerProps> = ({
         </div>
       </div>
 
+      {/* 本機變更偵測與社群提交橫幅 */}
+      {proposalSummary.totalChanges > 0 && (
+        <div className="bg-gradient-to-r from-emerald-950/60 via-teal-950/50 to-slate-900 border border-emerald-500/40 rounded-2xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
+          <div className="text-xs space-y-0.5">
+            <div className="font-bold text-emerald-300 flex items-center space-x-2">
+              <Rocket className="w-4 h-4 shrink-0" />
+              <span>
+                偵測到 {proposalSummary.totalChanges} 筆本機資料修改（+{proposalSummary.addedCount} 新增 / ~{proposalSummary.updatedCount} 修改 / -{proposalSummary.deletedCount} 刪除）
+              </span>
+            </div>
+            <p className="text-slate-300 pl-6">
+              歡迎先在「自由沙盒」或「產線計算機」確認數值無誤，再免 GitHub 帳號一鍵提交回官方資料庫！
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowProposalModal(true)}
+            className="flex items-center justify-center space-x-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-bold shadow-md shrink-0 transition-all"
+          >
+            <Rocket className="w-3.5 h-3.5" />
+            <span>提交至官方資料庫</span>
+          </button>
+        </div>
+      )}
+
       {/* 錯誤 / 驗證警訊 / 計算機聯動提示列 */}
       {errorMessage && (
         <div className="bg-rose-950/60 border border-rose-500/40 text-rose-200 px-4 py-3 rounded-2xl flex items-start justify-between gap-3 text-xs">
@@ -310,6 +362,13 @@ export const DataManager: React.FC<DataManagerProps> = ({
           onSafeRename={(oldName, newName) => handleSafeRename('machine', oldName, newName)}
         />
       )}
+
+      <DataProposalModal
+        open={showProposalModal}
+        onClose={() => setShowProposalModal(false)}
+        localDataset={localDataset}
+        bundledDataset={bundledDataset}
+      />
     </div>
   );
 };

@@ -18,7 +18,8 @@
   - ★ 自由沙盒模擬器：無限畫布節點連線、欠壓週期稀釋、無中生有測試、即時電網/流體儀表板。
   - 產線計算機：單料理動態推導、整數比、泵機階梯、發電熔爐閉環、生化隔離警示。
   - 多料理並聯規劃：任意道菜單並聯，跨料理共通設備去重合併。
-  - 全能資料工作台：機器、食材生化、中間配方、終端食譜視覺化 CRUD；GitHub API 一鍵雲端同步。
+  - 全能資料工作台：機器、食材生化、中間配方、終端食譜視覺化 CRUD；一般用戶變更差異偵測與一鍵提案（高自動化合併/PR 審核）；頁尾「神祕後門」（密碼 `Snacktorio`）保留維護者 GitHub PAT 一鍵同步。
+  - 社群回饋與新手導覽：頂部三小框（問題回報／資料更新／協作者申請）、首次造訪 5 步聚光燈導覽 (`OnboardingTour`) 與免登入 Cloudflare Worker 中繼管線。
 * **純文字資料庫（單一事實來源，`src/data/`）**：
 
   | 檔案 | 內容 | 筆數 |
@@ -45,10 +46,11 @@
 | `src/core/dataLint.ts` & `src/core/math.ts` & `src/core/dataHash.ts` | 純資料完整性與錯字檢查、分數與 GCD 數學工具、資料集雜湊與版本衝突比對 |
 | `src/core/dataNormalize.ts` & `src/core/sourceOptions.ts` | 舊版空值／陣列正規化 (`null` / `string[]`)、多做法替代配方與雙來源熟成自動偵測 |
 | `src/core/parallelPlanner.ts` | 多料理並聯純運算層 (`runParallelPlan`、`consolidatePlan`) |
-| `src/services/` | `subscribe` 訂閱制單一資料源＋版本衝突與 Lint 把關 (`dataService.ts`、`useAppData.ts`)、Token 安全設定 (`syncConfigStore.ts`)、GitHub API 原子同步與遠端 SHA 防覆蓋 (`githubSync.ts`)、官方藍圖生成 (`builtInBlueprints.ts`)、沙盒 `v2` 原子存檔 (`sandboxStorage.ts`、`sandboxBlueprintService.ts`) |
+| `src/services/` | `subscribe` 訂閱制單一資料源＋版本衝突與 Lint 把關 (`dataService.ts`、`useAppData.ts`)、Token 安全設定 (`syncConfigStore.ts`)、GitHub API 原子同步與遠端 SHA 防覆蓋 (`githubSync.ts`)、社群免登入中繼與新手導覽狀態 (`communityRelay.ts`、`onboardingStore.ts`)、官方藍圖生成 (`builtInBlueprints.ts`)、沙盒 `v2` 原子存檔 (`sandboxStorage.ts`、`sandboxBlueprintService.ts`) |
 | `src/components/ParallelPlanner/` | 產線平衡計算機 UI（`ParallelPlanner` + `FluidStation` / `PowerStation` / `ProcessTable` / `KpiSummary`） |
 | `src/components/Sandbox/` | `SandboxSimulator`（拆出 `sandboxNodeFactory`、`sandboxConnectionRules`、`useSandboxClipboard`、`useSandboxViewport`）、`DigitalTwinModal`、`SandboxPlannerTab`、`SandboxNode` 等純介面元件 |
-| `src/components/DataManager/` | 資料工作台各管理分頁（拆出 `machineFormConfig`、`EntityModal`、`InputRowsEditor`）與同步設定 |
+| `src/components/DataManager/` | 資料工作台各管理分頁（拆出 `machineFormConfig`、`EntityModal`、`InputRowsEditor`）、資料提案彈窗 (`DataProposalModal`) 與神祕後門同步設定 (`SyncSettings`) |
+| `src/components/Community/` & `Onboarding/` | 問題回報／資料更新／協作者申請中心 (`CommunityHub`) 與首次造訪 5 步聚光燈導覽 (`OnboardingTour`) |
 | `tests/invariants.test.ts` | 核心物理與資料不變量單元測試（`npm test`） |
 | `scripts/regression/` & `scripts/check/` | 黃金快照回歸測試（solver 1,008 + sandbox 378）與品質閘門 `npm run check`（含防擴張棘輪與本機 `dataHash` 嚴格檢查） |
 | `docs/` | 兩層精實知識庫（`00` 架構地圖、`01` 物理、`02` Schema 與資料流、`03` 登錄 SOP、`04` 診斷手冊、`OVERHAUL_PLAN`、`CHANGELOG`） |
@@ -101,11 +103,14 @@
 - [x] 【冰塊 → 糊糊】補登錄 `糊糊` 至 `items.json`、`itemIcons.json` 與 `public/icons/糊糊.png`（全庫品質檢查歸零警告）
 - [x] Phase 6A：核心 JSON 空值統一 `null`、`items.attributes` 轉陣列、`machines.json` 結構化產率開放網頁修改、多來源指定與即時切換 UI
 - [x] Phase 6B：統一配方樹引擎（熟成鏈 + 流體平分拆線）全線接管，徹底退役 `calculatorDb.json` 並消除 `src/core/solver/` 全數 76 處硬編碼名稱（42/42 數位雙生通過）
+- [x] 社群回饋三通道、一般用戶資料高自動化更新（`community-data-update.yml` + Cloudflare Worker `worker/`）、神祕後門密碼門禁與首次造訪 5 步導覽實裝
 
 ---
 
 ## 7. 近期決策摘要 (Recent Decisions)
 > 完整原文見 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)。新紀錄請先追加詳細內容至 CHANGELOG 頂端，再於此更新摘要（保留最近約 10 筆）。
+
+* **2026-12-11｜社群回饋三通道、一般用戶資料高自動化更新、神祕後門與初次使用者導覽系統實裝**：頂部移除 `GitHub 同步` 改為同大框三小框（`問題回報`／`資料更新`／`協作者申請`），原 PAT 同步更名「神祕後門」收納至頁尾右下角並設密碼 `Snacktorio`；實作 `communitySchemas.ts`、`dataProposal.ts`（1–10 筆純新增／修改無刪無新圖且過 `dataLint` 自動合併並部署，含刪除／>10 筆不限上限／附圖／警示自動建審核 PR）、`OnboardingTour.tsx` 5 步聚光燈導覽、`.github/ISSUE_TEMPLATE/`、`scripts/community/applyDataProposal.ts`、`community-data-update.yml` 與獨立 `worker/`（Cloudflare Worker 免登入中繼與私密 Email 申請）；45/45 單元測試、`npm run check`（1,386 指紋 0 變更）與 `npm run build` 全過。詳細決策見 `docs/CHANGELOG.md` 與 `docs/COMMUNITY_AND_ONBOARDING_PLAN.md`。
 
 * **2026-12-09｜專案整改 Phase 6B：統一單一配方樹引擎全線接管、退役 `calculatorDb.json` 與消除 76 處硬編碼名稱（42/42 數位雙生全過）**：經玩家核准修正 `蒜泥蛋醬` (`攪拌機`)、新增 `生義大利麵` 與 `麵糊` 雙版本並補齊克洛維娜 5 道 `sourceOverrides`；實作 `recipeTree.ts` (`buildUnifiedRecipeTree`)、`fluidSplit.ts` (`Q-Data-3` 流體平分拆專線 DP) 與顯式工序元數據（`outputItem` / `outputIsFluid` / `recipeVariant` / `explicitInputs`），移除 `processIdentity.ts` / `fluidBom.ts` / `recipeTree.ts` 共 76 處硬編碼名稱（`baseline.json` `hardcodedNames` 由 123 降至 47）；刪除 `src/data/calculatorDb.json` 與全系統 `calculatorDb` 殘留；32/32 單元測試、42/42 數位雙生、`npm run check`（0 警告）與 `npm run build` 全過。詳細決策見 `docs/CHANGELOG.md`。
 * **2026-12-09｜專案整改 Phase 6A：`糊糊` 補登錄、核心 JSON 空值與屬性陣列統一、機台效率結構化開放網頁編輯、`Q-Data-1/2/3` 對齊與雙層來源切換**：補齊 `糊糊` 與像素圖示（全庫 **0 警告**）；清除 155 筆 `{name:"無",count:0}` 哨兵列、空值統一 `null`、`items.attributes` 轉 `string[]`（新增 `dataNormalize.ts` 相容舊暫存）；`machines.json` 補結構化產率與發電數值並接入計算機／沙盒與 `MachineManager`；`intermediateRecipes` 標記 `variant`、`recipes` 加入選填 `sourceOverrides`（`SourceOverridesEditor.tsx` ＋ `ParallelPlanner.tsx` 即時切換）；29/29 測試、1,386 指紋 0 變更、`npm run check` 與 `npm run build` 全過。詳細決策見 `docs/CHANGELOG.md`。

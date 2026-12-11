@@ -1,0 +1,10 @@
+name = "snacktorio-community-relay"
+main = "src/index.ts"
+compatibility_date = "2025-02-01"
+
+[vars]
+GITHUB_OWNER = "markyang20040112-source"
+GITHUB_REPO = "Snacktorio"
+GITHUB_BRANCH = "main"
+ALLOWED_ORIGINS = "https://markyang20040112-source.github.io,http://localhost:3000,http://127.0.0.1:3000"
+EMAIL_FROM = "Snacktorio Community <onboarding@resend.dev>"

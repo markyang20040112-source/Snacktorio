@@ -3,6 +3,7 @@ import initialItems from '../data/items.json';
 import initialIntermediate from '../data/intermediateRecipes.json';
 import initialRecipes from '../data/recipes.json';
 import { Machine, Item, IntermediateRecipe, Recipe } from '../types';
+import type { DatasetBundle } from '../core/dataProposal';
 import { computeDatasetHash, computeNamedListDiff, DataVersionConflict } from '../core/dataHash';
 import { runDataLint } from '../core/dataLint';
 import { renameEntityCascade } from '../core/referenceGuard';
@@ -125,6 +126,20 @@ class DataService {
   public getRevision(): number { return this.revision; }
   public getVersionConflict(): DataVersionConflict | null { return this.versionConflict; }
   public getBundledDataHash(): string { return BUNDLED_DATA_HASH; }
+
+  private bundledDatasetCache: DatasetBundle | null = null;
+
+  public getBundledDataset(): DatasetBundle {
+    if (!this.bundledDatasetCache) {
+      this.bundledDatasetCache = {
+        machines: normalizeMachines(initialMachines),
+        items: normalizeItems(initialItems),
+        intermediateRecipes: normalizeIntermediateRecipes(initialIntermediate),
+        recipes: normalizeRecipes(initialRecipes),
+      };
+    }
+    return this.bundledDatasetCache;
+  }
 
   private applyBundledDefaults() {
     this.machines = normalizeMachines(initialMachines);

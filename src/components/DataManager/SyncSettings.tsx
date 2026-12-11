@@ -1,11 +1,41 @@
 import React, { useState, useEffect } from 'react';
 import { SyncConfig } from '../../types';
 import { syncDataToGitHub, GitHubSyncResult } from '../../services/githubSync';
-import { RefreshCw, Key, GitBranch, Github, CheckCircle2, AlertCircle, Sparkles, Trash2 } from 'lucide-react';
+import {
+  RefreshCw,
+  Key,
+  GitBranch,
+  Github,
+  CheckCircle2,
+  AlertCircle,
+  Sparkles,
+  Trash2,
+  Lock,
+  ShieldAlert,
+  ArrowRight,
+  Unlock,
+} from 'lucide-react';
 import { loadSyncConfig, saveSyncConfig, clearSyncConfig, DEFAULT_SYNC_CONFIG } from '../../services/syncConfigStore';
+import {
+  isSecretDoorUnlocked,
+  setSecretDoorUnlocked,
+  verifySecretDoorPassword,
+} from '../../services/onboardingStore';
 import { useFeedback } from '../Common/FeedbackProvider';
 
-export const SyncSettings: React.FC = () => {
+interface SyncSettingsProps {
+  onNavigateToData?: () => void;
+  onNavigateToCollaborator?: () => void;
+}
+
+export const SyncSettings: React.FC<SyncSettingsProps> = ({
+  onNavigateToData,
+  onNavigateToCollaborator,
+}) => {
+  const [unlocked, setUnlocked] = useState<boolean>(() => isSecretDoorUnlocked());
+  const [passwordInput, setPasswordInput] = useState('');
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+
   const [config, setConfig] = useState<SyncConfig>(() => ({ ...DEFAULT_SYNC_CONFIG }));
   const [rememberDevice, setRememberDevice] = useState(false);
   const [commitMessage, setCommitMessage] = useState('feat(data): update Snacktorio game databases from web workbench');
@@ -18,6 +48,25 @@ export const SyncSettings: React.FC = () => {
     setConfig(loaded.config);
     setRememberDevice(loaded.rememberDevice);
   }, []);
+
+  const handleUnlock = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (verifySecretDoorPassword(passwordInput)) {
+      setSecretDoorUnlocked(true);
+      setUnlocked(true);
+      setPasswordInput('');
+      setPasswordError(null);
+      toast('🔓 已通過神祕後門驗證！', 'success');
+    } else {
+      setPasswordError('密碼錯誤。此區域僅供維護者與授權協作者使用。');
+    }
+  };
+
+  const handleLock = () => {
+    setSecretDoorUnlocked(false);
+    setUnlocked(false);
+    toast('🔒 已重新鎖定神祕後門。', 'info');
+  };
 
   const handleSaveConfig = () => {
     saveSyncConfig(config, rememberDevice);
@@ -51,8 +100,103 @@ export const SyncSettings: React.FC = () => {
     }
   };
 
+  if (!unlocked) {
+    return (
+      <div className="max-w-xl mx-auto space-y-5">
+        <div className="bg-rose-950/35 border border-rose-500/40 rounded-2xl p-6 space-y-3 shadow-xl">
+          <div className="flex items-start space-x-3">
+            <div className="p-2.5 rounded-xl bg-rose-500/20 text-rose-400 border border-rose-500/30 shrink-0">
+              <ShieldAlert className="w-5 h-5" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-base font-bold text-rose-200">
+                ⚠️ 神祕後門 — 倉庫作者與授權協作者專用區
+              </h2>
+              <p className="text-xs text-rose-200/85 leading-relaxed">
+                如果您是一般網站用戶或遊戲玩家，<strong>請離開此頁面</strong>！一般用戶不需要任何金鑰即可在「資料工作台」免登入提交食材與機器更新，或透過頂部按鈕提出申請成為協作者。
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            {onNavigateToData && (
+              <button
+                type="button"
+                onClick={onNavigateToData}
+                className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition-colors"
+              >
+                <span>返回資料工作台（一般用戶免登入提交）</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {onNavigateToCollaborator && (
+              <button
+                type="button"
+                onClick={onNavigateToCollaborator}
+                className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-cyan-500/30 text-xs font-bold transition-colors"
+              >
+                <span>前往申請成為協作者</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleUnlock}
+          className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl"
+        >
+          <div className="flex items-center space-x-2 text-sm font-bold text-slate-200">
+            <Lock className="w-4 h-4 text-amber-400" />
+            <span>輸入後門驗證密碼以進入同步控制台</span>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <input
+              type="password"
+              value={passwordInput}
+              onChange={e => {
+                setPasswordInput(e.target.value);
+                setPasswordError(null);
+              }}
+              placeholder="請輸入神祕後門密碼..."
+              className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-sm text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono"
+              autoFocus
+            />
+            <button
+              type="submit"
+              className="flex items-center justify-center space-x-1.5 px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-sm shadow-md transition-all"
+            >
+              <Unlock className="w-4 h-4" />
+              <span>解鎖進入</span>
+            </button>
+          </div>
+          {passwordError && (
+            <p className="text-xs text-rose-400 font-medium">{passwordError}</p>
+          )}
+          <p className="text-[11px] text-slate-500">
+            解鎖狀態僅保留於當前分頁工作階段（sessionStorage），關閉分頁後自動重新鎖定。
+          </p>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-3xl mx-auto space-y-6">
+      <div className="bg-rose-950/30 border border-rose-500/35 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div className="text-rose-200">
+          <strong>⚠️ 神祕後門已解鎖（僅限作者與已授權協作者）</strong>：非授權人員請勿操作，關閉分頁將自動上鎖。
+        </div>
+        <button
+          type="button"
+          onClick={handleLock}
+          className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 font-semibold shrink-0"
+        >
+          <Lock className="w-3.5 h-3.5 text-amber-400" />
+          <span>立即重新上鎖</span>
+        </button>
+      </div>
+
       {/* Intro card */}
       <div className="bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-purple-500/10 border border-amber-500/20 rounded-2xl p-6 shadow-xl">
         <div className="flex items-center space-x-3 mb-2">
