@@ -1720,5 +1720,15 @@
     "spoilProduct": null,
     "attributes": [],
     "notes": null
+  },
+  {
+    "island": "測試群島",
+    "name": "自動化PR流程測試食材",
+    "source": null,
+    "isPerishable": true,
+    "spoilTime": 10,
+    "spoilProduct": "不存在的測試腐壞產物_可安全關閉PR",
+    "attributes": [],
+    "notes": "系統端到端測試用，確認PR已自動開立後可直接關閉此PR"
   }
 ]
