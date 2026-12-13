@@ -1,0 +1,91 @@
+<svg width="1120" height="265" viewBox="0 0 1120 265" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <clipPath id="bannerClipDark">
+      <rect x="1" y="1" width="1118" height="263" rx="14" />
+    </clipPath>
+  </defs>
+
+  <!-- Card Surface -->
+  <rect x="1" y="1" width="1118" height="263" rx="14" fill="#161B22" />
+
+  <!-- Top 4-Color Structural Rail -->
+  <g clip-path="url(#bannerClipDark)">
+    <rect x="0" y="0" width="280" height="5" fill="#CA6F35" />
+    <rect x="280" y="0" width="280" height="5" fill="#2C8B9F" />
+    <rect x="560" y="0" width="280" height="5" fill="#5E8F56" />
+    <rect x="840" y="0" width="280" height="5" fill="#C46487" />
+  </g>
+
+  <!-- Outer Border & Divider -->
+  <rect x="1" y="1" width="1118" height="263" rx="14" stroke="#30363D" stroke-width="1.5" />
+  <line x1="650" y1="28" x2="650" y2="237" stroke="#21262D" stroke-width="1" />
+
+  <!-- Left Editorial Column -->
+  <text x="40" y="52" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" letter-spacing="1.6" fill="#5DBACD">
+    SNACKTORIO · ONLINE FACTORY PLANNER
+  </text>
+  <text x="40" y="94" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="28" font-weight="800" fill="#F0F6FC">
+    《異食工廠》自動化產線規劃網站
+  </text>
+  <text x="40" y="129" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="14" font-weight="500" fill="#C9D1D9">
+    選好想做的料理與目標產量，自動算清所需機台、液體與電力，
+  </text>
+  <text x="40" y="152" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="14" font-weight="500" fill="#C9D1D9">
+    再直接在自由沙盒中連線驗證整座工廠。
+  </text>
+
+  <!-- 4 Micro-Translucent Dark Badges (Muted dark fill + Step 4 border + Step 3 pastel text) -->
+  <g transform="translate(40, 184)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="12.5" font-weight="700">
+    <rect x="0" y="0" width="138" height="34" rx="8" fill="#18271A" stroke="#5E8F56" stroke-width="1" />
+    <text x="69" y="21" text-anchor="middle" fill="#8FBA88">免費網站即開即用</text>
+
+    <rect x="148" y="0" width="136" height="34" rx="8" fill="#2B1C14" stroke="#CA6F35" stroke-width="1" />
+    <text x="216" y="21" text-anchor="middle" fill="#ECA072">自動算機台數量</text>
+
+    <rect x="294" y="0" width="118" height="34" rx="8" fill="#122930" stroke="#2C8B9F" stroke-width="1" />
+    <text x="353" y="21" text-anchor="middle" fill="#5DBACD">自由沙盒模擬</text>
+
+    <rect x="422" y="0" width="138" height="34" rx="8" fill="#2C1922" stroke="#C46487" stroke-width="1" />
+    <text x="491" y="21" text-anchor="middle" fill="#E89BB6">免登入玩家共編</text>
+  </g>
+
+  <!-- Right Factory Flow Preview Schematic -->
+  <g transform="translate(678, 28)">
+    <rect x="0" y="0" width="404" height="209" rx="12" fill="#1C2128" stroke="#30363D" stroke-width="1" />
+    <text x="18" y="26" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#9FB0C3">
+      FACTORY FLOW PREVIEW
+    </text>
+
+    <!-- Orthogonal Rounded Routing Paths -->
+    <path d="M 118 68 H 146 Q 154 68 154 76 V 90 Q 154 98 162 98 H 176" stroke="#CA6F35" stroke-width="2" fill="none" />
+    <path d="M 118 138 H 146 Q 154 138 154 130 V 114 Q 154 106 162 106 H 176" stroke="#2C8B9F" stroke-width="2" fill="none" />
+    <path d="M 278 102 H 300" stroke="#5E8F56" stroke-width="2" fill="none" />
+    <path d="M 344 130 V 150 Q 344 158 336 158 H 286" stroke="#C46487" stroke-width="1.8" stroke-dasharray="4 3" fill="none" />
+
+    <!-- Node 1: Raw Input -->
+    <rect x="18" y="46" width="100" height="44" rx="8" fill="#2B1C14" stroke="#CA6F35" stroke-width="1.2" />
+    <text x="68" y="65" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="12" font-weight="700" fill="#ECA072">採集原料</text>
+    <text x="68" y="81" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="11.5" fill="#C9D1D9">自動算台數</text>
+
+    <!-- Node 2: Fluids & Power -->
+    <rect x="18" y="116" width="100" height="44" rx="8" fill="#122930" stroke="#2C8B9F" stroke-width="1.2" />
+    <text x="68" y="135" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="12" font-weight="700" fill="#5DBACD">液體與供電</text>
+    <text x="68" y="151" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="11.5" fill="#C9D1D9">專線穩定供給</text>
+
+    <!-- Node 3: Processing -->
+    <rect x="176" y="76" width="102" height="52" rx="8" fill="#18271A" stroke="#5E8F56" stroke-width="1.2" />
+    <text x="227" y="98" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="12" font-weight="700" fill="#8FBA88">中繼加工</text>
+    <text x="227" y="116" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="11.5" fill="#C9D1D9">清晰分流連線</text>
+
+    <!-- Node 4: Auto Chef -->
+    <rect x="300" y="76" width="86" height="52" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1.5" />
+    <text x="343" y="98" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="12" font-weight="700" fill="#F0F6FC">自動廚師</text>
+    <text x="343" y="116" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="11.5" font-weight="600" fill="#8FBA88">穩定出餐</text>
+
+    <!-- Bottom Health Check Bar -->
+    <rect x="18" y="172" width="368" height="26" rx="6" fill="#2C1922" stroke="#C46487" stroke-width="1" />
+    <text x="202" y="189" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="12" font-weight="700" fill="#E89BB6">
+      ✓ 一鍵產線體檢：即時抓出卡料、缺液與漏接機台
+    </text>
+  </g>
+</svg>
